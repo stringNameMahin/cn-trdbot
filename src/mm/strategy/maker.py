@@ -36,9 +36,10 @@ class MarketMaker:
             return
         now = self.clock()
         try:
-            self.strategy.on_book(self.without_own(top), now)
+            # the trades happened before this snapshot, so they go first
             for t in trades:
                 self.strategy.on_trade(t, now)
+            self.strategy.on_book(self.without_own(top), now)
         except Exception as e:
             self.halt(f"strategy error: {e!r}")
             return
