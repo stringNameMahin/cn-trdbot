@@ -5,3 +5,4 @@ scenarios = ["calm", "volatile", "toxic", "jump", "trend", "drought"]
 strategies = ["fixed", "glft"]
 seed_start = 1000
 seeds = 50
+compare = [["glft", "fixed"]]

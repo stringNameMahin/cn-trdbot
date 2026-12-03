@@ -43,3 +43,10 @@ def test_shipped_profiles_load():
     for name in ("quick", "full", "tune"):
         p = load_plan(load_toml(find_config("eval", name)))
         assert p.jobs()
+
+
+def test_compare_pairs_must_name_plan_strategies():
+    assert plan(compare=[["glft", "fixed"]]).pairs == [("glft", "fixed")]
+    for bad in ([["glft", "nope"]], [["glft", "glft"]], [["glft"]], ["glft"]):
+        with pytest.raises(ConfigError, match="compare"):
+            plan(compare=bad)

@@ -48,6 +48,26 @@ def print_summary(rows: list[dict]) -> None:
         )
 
 
+def print_comparisons(rows: list[dict]) -> None:
+    pairs = list(dict.fromkeys((r["a"], r["b"]) for r in rows))
+    for a, b in pairs:
+        print(f"{a} minus {b}, paired by seed (95% bootstrap CI, exact sign test):")
+        head = f"{'scenario':<10} {'metric':<13} {'n':>3} {'mean diff':>10} {'95% CI':>21} {'a > b':>7} {'p':>7}"
+        print(head)
+        print("-" * len(head))
+        for r in rows:
+            if (r["a"], r["b"]) != (a, b):
+                continue
+            ci = f"[{r['ci_lo']:.2f}, {r['ci_hi']:.2f}]"
+            mark = " *" if r["ci_lo"] > 0 or r["ci_hi"] < 0 else ""
+            print(
+                f"{r['scenario']:<10} {r['metric']:<13} {r['n']:>3} {r['mean_diff']:>10.2f} {ci:>21} "
+                f"{r['a_higher']:>4}/{r['n']:<2} {r['p_sign']:>7.3f}{mark}"
+            )
+        print("* CI excludes 0")
+        print()
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     scenario = load_toml(find_config("scenarios", args.scenario))
     strategy = load_toml(find_config("strategies", args.strategy))
@@ -79,6 +99,9 @@ def cmd_eval(args: argparse.Namespace) -> int:
     print()
     print("pnl in ticks per episode. edge and markouts (mo) in ticks per lot, negative mo = picked off.")
     print("sharpe1m = mean / std of 1 minute pnl, not annualized.")
+    print()
+    if doc["comparisons"]:
+        print_comparisons(doc["comparisons"])
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

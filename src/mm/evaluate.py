@@ -8,11 +8,13 @@ import numpy as np
 
 from mm import __version__
 from mm.analytics.metrics import summarize
+from mm.analytics.stats import compare
 from mm.config import ConfigError, Section, find_config, load_toml
 from mm.sim.runner import EpisodeResult, Job
 
 # Seeds below this are for tuning. Anything we report comes from seeds at or above it.
 TEST_SEEDS_FROM = 1000
+COMPARE_METRICS = ("pnl", "max_drawdown", "inv_std", "markout_5s")
 
 
 @dataclass
@@ -22,6 +24,7 @@ class Plan:
     scenarios: dict[str, dict]
     strategies: dict[str, dict]
     seeds: list[int]
+    pairs: list[tuple[str, str]]
 
     def jobs(self) -> list[Job]:
         return [
@@ -49,7 +52,12 @@ def load_plan(cfg: dict) -> Plan:
             cfg_sc["duration_s"] = s.num("duration_s", 1, 86_400)
         scenarios[name] = cfg_sc
     strategies = {name: load_toml(find_config("strategies", name)) for name in s.names("strategies")}
-    return Plan(s.str("name"), split, scenarios, strategies, seeds)
+    pairs = []
+    for pair in s.data.get("compare", []):
+        if not (isinstance(pair, list) and len(pair) == 2 and all(x in strategies for x in pair) and pair[0] != pair[1]):
+            raise ConfigError(f"eval.compare: {pair!r} should be two different strategies from the plan")
+        pairs.append((pair[0], pair[1]))
+    return Plan(s.str("name"), split, scenarios, strategies, seeds, pairs)
 
 
 def environment() -> dict:
@@ -74,5 +82,6 @@ def results_doc(plan: Plan, results: list[EpisodeResult], workers: int, wall_s: 
         "wall_s": round(wall_s, 2),
         "environment": environment(),
         "summary": summarize(results),
+        "comparisons": [row for a, b in plan.pairs for row in compare(results, a, b, COMPARE_METRICS)],
         "episodes": [r.to_dict() for r in results],
     }
