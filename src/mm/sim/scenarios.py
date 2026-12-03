@@ -5,7 +5,9 @@ from dataclasses import dataclass, field
 from mm.config import ConfigError, Section, rng_for
 from mm.core.types import SEC
 from mm.sim.agents.base import Agent
+from mm.sim.agents.informed import InformedTrader
 from mm.sim.agents.liquidity import LiquidityProvider
+from mm.sim.agents.momentum import MomentumTrader
 from mm.sim.agents.noise import NoiseTrader
 from mm.sim.engine import EventLoop
 from mm.sim.exchange import Exchange, Link
@@ -22,6 +24,16 @@ AGENTS: dict[str, tuple[type[Agent], dict[str, tuple[float, float, bool]]]] = {
             "mean_qty": (1, 100, False),
             "lifetime_s": (0.001, 3600, False),
             "noise": (0, 100, False),
+        },
+    ),
+    "informed": (InformedTrader, {"horizon_s": (0, 600, False), "edge": (0, 100, False), "mean_qty": (1, 100, False)}),
+    "momentum": (
+        MomentumTrader,
+        {
+            "lookback_s": (0.001, 3600, False),
+            "threshold": (0, 100, False),
+            "mean_qty": (1, 100, False),
+            "slippage": (0, 1000, True),
         },
     ),
 }
