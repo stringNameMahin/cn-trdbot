@@ -1,0 +1,27 @@
+[project]
+name = "mm"
+version = "0.1.0"
+description = "Adversarial market-making agent with a limit order book simulator"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy==2.5.5",
+    "sortedcontainers==2.4.0",
+]
+
+[dependency-groups]
+dev = [
+    "hypothesis==6.170.27",
+    "pytest==9.2.0",
+]
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mm"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+addopts = "-ra"
