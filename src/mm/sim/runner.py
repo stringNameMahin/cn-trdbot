@@ -4,7 +4,10 @@ import os
 import time
 from dataclasses import asdict, dataclass, field
 
+import numpy as np
+
 from mm.accounting.ledger import mid_mark
+from mm.analytics.metrics import FillTape, max_drawdown, minute_pnl, sharpe
 from mm.config import rng_for
 from mm.core.invariants import InvariantError, check_book
 from mm.core.types import CASH_SCALE, SEC, Side
@@ -32,6 +35,13 @@ class EpisodeResult:
     wall_s: float
     halted: bool
     error: str | None
+    max_drawdown: float
+    inv_std: float
+    sharpe_1m: float | None
+    edge: float | None
+    markouts: dict[str, float | None]
+    marked_lots: dict[str, int]
+    minute_pnl: list[float] = field(repr=False)
     equity: list[float] = field(repr=False)
     positions: list[int] = field(repr=False)
     blocks: dict[str, int] = field(default_factory=dict)
@@ -99,6 +109,9 @@ class Episode:
         )
         self.owner = m.ex.join(self.mm, m.mm_link, rng_for(seed, "mm_link"), subscribe=True)
         self.gateway.owner = self.owner
+        self.tape = FillTape(self.owner, clock=lambda: m.loop.now)
+        m.ex.taps.append(self.tape.on_market)
+        m.ex.match_taps.append(self.tape.on_match)
 
         self.checker = Checker(m.ex, self.mm, self.owner, self.limits) if check else None
         if self.checker:
@@ -126,9 +139,11 @@ class Episode:
             a.start()
         m.loop.after(SEC, self._sample)
         m.loop.run(m.duration_us)
+        self.tape.finish(m.duration_us)
         wall = time.perf_counter() - t0
 
         led = m.ex.accounts[self.owner]
+        per_min = minute_pnl(self.equity)
         return EpisodeResult(
             scenario=m.name,
             strategy=self.strategy_name,
@@ -144,6 +159,13 @@ class Episode:
             wall_s=round(wall, 3),
             halted=self.mm.halted,
             error=self.mm.error,
+            max_drawdown=round(max_drawdown(self.equity), 6),
+            inv_std=float(np.std(self.positions)) if self.positions else 0.0,
+            sharpe_1m=sharpe(per_min),
+            edge=self.tape.edge,
+            markouts=self.tape.markouts(),
+            marked_lots=self.tape.marked_lots(),
+            minute_pnl=per_min,
             equity=self.equity,
             positions=self.positions,
             blocks={b.value: n for b, n in self.mm.gate.blocks.items()},

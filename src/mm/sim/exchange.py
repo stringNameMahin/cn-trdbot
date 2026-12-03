@@ -9,7 +9,7 @@ import numpy as np
 
 from mm.accounting.ledger import Accounts
 from mm.core.matching import MatchingEngine
-from mm.core.types import Ack, AckKind, BookTop, Fill, Order, Reject, Side, Tif, Trade
+from mm.core.types import Ack, AckKind, BookTop, Fill, Match, Order, Reject, Side, Tif, Trade
 from mm.sim.engine import EventLoop
 
 
@@ -48,6 +48,7 @@ class Exchange:
     never reorder messages on the same channel (like a TCP session).
     Handlers get on_ack(Ack), on_fill(Fill) and, if subscribed,
     on_market(BookTop, list[Trade]). A member with no handler gets nothing back.
+    Taps see the same things with zero latency, for measurement only.
     """
 
     def __init__(self, loop: EventLoop, maker_fee: int = 0, taker_fee: int = 0, depth_levels: int = 3) -> None:
@@ -60,6 +61,7 @@ class Exchange:
         self.taker_fee = taker_fee
         self.members: dict[int, Member] = {}
         self.taps: list[Callable[[BookTop, list[Trade]], None]] = []
+        self.match_taps: list[Callable[[Match], None]] = []
         self.orders_in = 0
         self.cancels_in = 0
         self.trade_count = 0
@@ -117,6 +119,8 @@ class Exchange:
 
         trades = []
         for x in res.matches:
+            for tap in self.match_taps:
+                tap(x)
             maker_fee, taker_fee = self.accounts.settle(x, self.maker_fee, self.taker_fee)
             maker, mcid = self._resting[x.maker_oid]
             if x.maker_oid not in self.book:
