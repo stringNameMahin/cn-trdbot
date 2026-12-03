@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from mm.config import ConfigError, Section, rng_for
+from mm.core.types import SEC
+from mm.sim.agents.base import Agent
+from mm.sim.agents.liquidity import LiquidityProvider
+from mm.sim.agents.noise import NoiseTrader
+from mm.sim.engine import EventLoop
+from mm.sim.exchange import Exchange, Link
+from mm.sim.fundamental import Fundamental
+
+# agent kind -> (class, {param: (lo, hi, is_int)})
+AGENTS: dict[str, tuple[type[Agent], dict[str, tuple[float, float, bool]]]] = {
+    "noise": (NoiseTrader, {"mean_qty": (1, 100, False), "slippage": (0, 1000, True)}),
+    "liquidity": (
+        LiquidityProvider,
+        {
+            "half_spread": (0, 100, False),
+            "depth": (0, 100, False),
+            "mean_qty": (1, 100, False),
+            "lifetime_s": (0.001, 3600, False),
+            "noise": (0, 100, False),
+        },
+    ),
+}
+_COMMON = {"kind", "count", "rate", "latency_us", "md_latency_us", "jitter_us"}
+
+
+@dataclass
+class Market:
+    name: str
+    loop: EventLoop
+    ex: Exchange
+    fv: Fundamental
+    agents: list[Agent]
+    duration_us: int
+    mm_link: Link
+    params: dict = field(default_factory=dict)
+
+
+def _link(s: Section) -> Link:
+    return Link(
+        latency_us=s.int("latency_us", 0, 10 * SEC),
+        md_latency_us=s.int("md_latency_us", 0, 10 * SEC, default=0),
+        jitter_us=s.int("jitter_us", 0, 10 * SEC, default=0),
+    )
+
+
+def build_market(cfg: dict, seed: int) -> Market:
+    """Everything except our market maker. Ranges in the config are sampled from the seed."""
+    s = Section(cfg, "scenario", rng_for(seed, "scenario"))
+    name = s.str("name")
+    duration_us = int(s.num("duration_s", 1, 86_400) * SEC)
+    params: dict = {}
+
+    f = s.sub("fundamental")
+    fp = {
+        "sigma": f.num("sigma", 0, 100),
+        "drift": f.num("drift", -100, 100, default=0.0),
+        "jump_rate": f.num("jump_rate", 0, 10, default=0.0),
+        "jump_size": f.num("jump_size", 0, 1000, default=0.0),
+    }
+    params.update(fp)
+    # a little extra path so agents that look ahead never run off the end
+    fv = Fundamental(rng_for(seed, "fundamental"), s.num("start_price", 10, 1e7), duration_us + 300 * SEC, **fp)
+
+    e = s.sub("exchange")
+    loop = EventLoop()
+    ex = Exchange(
+        loop,
+        maker_fee=e.int("maker_fee", -100_000, 100_000, default=0),
+        taker_fee=e.int("taker_fee", -100_000, 100_000, default=0),
+    )
+
+    agents: list[Agent] = []
+    seen: dict[str, int] = {}
+    for a in s.items("agents"):
+        kind = a.str("kind", tuple(AGENTS))
+        cls, spec = AGENTS[kind]
+        unknown = set(a.data) - set(spec) - _COMMON
+        if unknown:
+            raise ConfigError(f"{a.path}: unknown keys {sorted(unknown)}")
+        count = a.int("count", 0, 1000, default=1)
+        rate = a.num("rate", 1e-6, 10_000)
+        link = _link(a)
+        kwargs = {k: (a.int(k, lo, hi) if is_int else a.num(k, lo, hi)) for k, (lo, hi, is_int) in spec.items() if a.has(k)}
+        for _ in range(count):
+            n = seen.get(kind, 0)
+            seen[kind] = n + 1
+            agents.append(cls(ex, fv, rng_for(seed, f"{kind}{n}"), link, rate, **kwargs))
+        params[f"{kind}_rate"] = rate
+    params.update({f"n_{k}": v for k, v in seen.items()})
+
+    return Market(name, loop, ex, fv, agents, duration_us, _link(s.sub("mm")), params)

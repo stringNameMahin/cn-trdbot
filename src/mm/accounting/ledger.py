@@ -22,10 +22,11 @@ class Ledger:
     realized + unrealized - fees.
     """
 
-    __slots__ = ("position", "cash", "fees", "realized", "volume", "fills", "_lots")
+    __slots__ = ("position", "peak", "cash", "fees", "realized", "volume", "fills", "_lots")
 
     def __init__(self) -> None:
         self.position = 0
+        self.peak = 0
         self.cash = 0
         self.fees = 0
         self.realized = 0
@@ -54,6 +55,8 @@ class Ledger:
         if left:
             lots.append([price, left])
         self.position += signed
+        if abs(self.position) > self.peak:
+            self.peak = abs(self.position)
 
     def unrealized(self, mark: int) -> int:
         return sum(q * (mark - px * CASH_SCALE) for px, q in self._lots)

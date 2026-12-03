@@ -1,0 +1,37 @@
+# Quiet market: diffusion only, deep book, uninformed flow.
+name = "calm"
+duration_s = 300
+start_price = 10000
+
+[fundamental]
+sigma = [0.4, 0.8]   # ticks per sqrt(second)
+
+[exchange]
+maker_fee = -50      # milli-ticks per lot, negative is a rebate
+taker_fee = 250
+
+[mm]
+latency_us = 1000
+md_latency_us = 500
+jitter_us = 300
+
+[[agents]]
+kind = "liquidity"
+count = 6
+rate = [3.0, 5.0]
+latency_us = 2000
+jitter_us = 500
+half_spread = 1.0
+depth = 3.0
+mean_qty = 3.0
+lifetime_s = 5.0
+noise = 0.5
+
+[[agents]]
+kind = "noise"
+count = 3
+rate = [0.6, 1.0]
+latency_us = 5000
+jitter_us = 2000
+mean_qty = 2.0
+slippage = 5

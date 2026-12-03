@@ -1,0 +1,147 @@
+from __future__ import annotations
+
+import os
+import time
+from dataclasses import asdict, dataclass, field
+
+from mm.accounting.ledger import mid_mark
+from mm.config import rng_for
+from mm.core.invariants import InvariantError, check_book
+from mm.core.types import CASH_SCALE, SEC, Side
+from mm.risk.gate import Limits
+from mm.sim.exchange import Exchange
+from mm.sim.gateway import SimGateway
+from mm.sim.scenarios import build_market
+from mm.strategy.factory import build_strategy
+from mm.strategy.maker import MarketMaker
+
+
+@dataclass
+class EpisodeResult:
+    scenario: str
+    strategy: str
+    seed: int
+    pnl: float
+    fees: float
+    final_position: int
+    max_abs_position: int
+    fills: int
+    volume: int
+    events: int
+    digest: str
+    wall_s: float
+    halted: bool
+    error: str | None
+    equity: list[float] = field(repr=False)
+    positions: list[int] = field(repr=False)
+    blocks: dict[str, int] = field(default_factory=dict)
+    params: dict = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
+class Checker:
+    """Runs after every event when checking is on (MM_CHECK=1 or check=True)."""
+
+    def __init__(self, ex: Exchange, mm: MarketMaker, owner: int, limits: Limits) -> None:
+        self.ex = ex
+        self.mm = mm
+        self.owner = owner
+        self.limits = limits
+        self.calls = 0
+
+    def __call__(self) -> None:
+        self.calls += 1
+        ex, lim = self.ex, self.limits
+        check_book(ex.book)
+        ex.accounts.check()
+        self.mm.oms.check()
+
+        q = ex.accounts[self.owner].position
+        if abs(q) > lim.max_position:
+            raise InvariantError(f"position {q} breaks limit {lim.max_position}")
+        long, short = self.mm.gate.worst_case()
+        if long > lim.max_position or short < -lim.max_position:
+            raise InvariantError(f"worst case ({long}, {short}) breaks limit {lim.max_position}")
+
+        best = {Side.BUY: None, Side.SELL: None}
+        for oid in ex.members[self.owner].oid_of.values():
+            o = ex.book.orders[oid]
+            if not 0 < o.qty <= lim.max_order_qty or o.price <= 0:
+                raise InvariantError(f"our order {o} is outside limits")
+            b = best[o.side]
+            if b is None or (o.price > b if o.side is Side.BUY else o.price < b):
+                best[o.side] = o.price
+        if best[Side.BUY] is not None and best[Side.SELL] is not None and best[Side.BUY] >= best[Side.SELL]:
+            raise InvariantError(f"our own quotes cross: {best}")
+
+
+class Episode:
+    def __init__(self, scenario: dict, strategy: dict, seed: int, check: bool | None = None) -> None:
+        if check is None:
+            check = os.environ.get("MM_CHECK") == "1"
+        self.seed = seed
+        self.strategy_name = strategy.get("name", strategy.get("kind", "?"))
+        self.market = build_market(scenario, seed)
+        strat, self.limits = build_strategy(strategy)
+
+        m = self.market
+        self.gateway = SimGateway(m.ex)
+        self.mm = MarketMaker(strat, self.limits, self.gateway, clock=lambda: m.loop.now)
+        self.owner = m.ex.join(self.mm, m.mm_link, rng_for(seed, "mm_link"), subscribe=True)
+        self.gateway.owner = self.owner
+
+        self.checker = Checker(m.ex, self.mm, self.owner, self.limits) if check else None
+        if self.checker:
+            m.loop.hooks.append(self.checker)
+        self.equity: list[float] = []
+        self.positions: list[int] = []
+        self._mark: int | None = None
+
+    def _sample(self) -> None:
+        m = self.market
+        book = m.ex.book
+        bid, ask = book.best_bid(), book.best_ask()
+        if bid is not None and ask is not None:
+            self._mark = mid_mark(bid, ask)
+        led = m.ex.accounts[self.owner]
+        if self._mark is not None:
+            self.equity.append(led.equity(self._mark) / CASH_SCALE)
+            self.positions.append(led.position)
+        m.loop.after(SEC, self._sample)
+
+    def run(self) -> EpisodeResult:
+        m = self.market
+        t0 = time.perf_counter()
+        for a in m.agents:
+            a.start()
+        m.loop.after(SEC, self._sample)
+        m.loop.run(m.duration_us)
+        wall = time.perf_counter() - t0
+
+        led = m.ex.accounts[self.owner]
+        return EpisodeResult(
+            scenario=m.name,
+            strategy=self.strategy_name,
+            seed=self.seed,
+            pnl=self.equity[-1] if self.equity else 0.0,
+            fees=led.fees / CASH_SCALE,
+            final_position=led.position,
+            max_abs_position=led.peak,
+            fills=led.fills,
+            volume=led.volume,
+            events=m.loop.events,
+            digest=m.ex.digest(),
+            wall_s=round(wall, 3),
+            halted=self.mm.halted,
+            error=self.mm.error,
+            equity=self.equity,
+            positions=self.positions,
+            blocks={b.value: n for b, n in self.mm.gate.blocks.items()},
+            params=m.params,
+        )
+
+
+def run_episode(scenario: dict, strategy: dict, seed: int, check: bool | None = None) -> EpisodeResult:
+    return Episode(scenario, strategy, seed, check).run()
