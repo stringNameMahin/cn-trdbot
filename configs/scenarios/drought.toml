@@ -1,0 +1,47 @@
+# Thin, wide book: only two slow liquidity providers. Held out from tuning.
+name = "drought"
+duration_s = 300
+start_price = 10000
+
+[fundamental]
+sigma = [0.6, 1.0]
+
+[exchange]
+maker_fee = -50
+taker_fee = 250
+
+[mm]
+latency_us = 1000
+md_latency_us = 500
+jitter_us = 300
+
+[[agents]]
+kind = "liquidity"
+count = 2
+rate = [1.0, 2.0]
+latency_us = 2000
+jitter_us = 500
+half_spread = [2.0, 4.0]
+depth = 4.0
+mean_qty = 2.0
+lifetime_s = 8.0
+noise = 1.0
+
+[[agents]]
+kind = "noise"
+count = 3
+rate = [0.6, 1.0]
+latency_us = 5000
+jitter_us = 2000
+mean_qty = 2.0
+slippage = 8
+
+[[agents]]
+kind = "informed"
+count = 1
+rate = [0.3, 0.6]
+latency_us = 1500
+jitter_us = 500
+horizon_s = 5.0
+edge = 1.0
+mean_qty = 2.0
