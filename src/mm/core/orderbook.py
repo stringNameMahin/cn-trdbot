@@ -64,7 +64,9 @@ class OrderBook:
             del levels[order.price]
         return order
 
-    def top(self, ts: int = 0) -> BookTop:
+    def top(self, ts: int = 0, levels: int = 0) -> BookTop:
+        if levels:
+            return BookTop.from_depth(ts, tuple(self.depth(Side.BUY, levels)), tuple(self.depth(Side.SELL, levels)))
         b = self.best_level(Side.BUY)
         a = self.best_level(Side.SELL)
         return BookTop(

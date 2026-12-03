@@ -1,11 +1,20 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from mm.config import ConfigError, Section
 from mm.risk.gate import Limits
 from mm.strategy.baselines import FixedSpread
 from mm.strategy.interface import Strategy
 
 KINDS = ("fixed",)
+
+
+@dataclass(frozen=True)
+class MakerSetup:
+    strategy: Strategy
+    limits: Limits
+    tolerance: int
 
 
 def build_limits(s: Section) -> Limits:
@@ -22,11 +31,14 @@ def build_limits(s: Section) -> Limits:
         raise ConfigError(f"{s.path}: {e}") from None
 
 
-def build_strategy(cfg: dict) -> tuple[Strategy, Limits]:
+def build_strategy(cfg: dict) -> MakerSetup:
     s = Section(cfg, "strategy")
     kind = s.str("kind", KINDS)
     limits = build_limits(s.sub("limits"))
     size = s.int("size", 1, limits.max_order_qty)
+    tolerance = s.int("requote_tolerance", 0, 100, default=0)
     if kind == "fixed":
-        return FixedSpread(s.num("half_spread", 0, 1000), size), limits
-    raise ConfigError(f"strategy.kind: '{kind}' not handled")
+        strategy = FixedSpread(s.num("half_spread", 0, 1000), size)
+    else:
+        raise ConfigError(f"strategy.kind: '{kind}' not handled")
+    return MakerSetup(strategy, limits, tolerance)

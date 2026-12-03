@@ -2,6 +2,7 @@
 name = "fixed"
 kind = "fixed"
 size = 2
+requote_tolerance = 1
 half_spread = 1.5
 
 [limits]

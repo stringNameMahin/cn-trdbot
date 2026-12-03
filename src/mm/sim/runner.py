@@ -84,11 +84,12 @@ class Episode:
         self.seed = seed
         self.strategy_name = strategy.get("name", strategy.get("kind", "?"))
         self.market = build_market(scenario, seed)
-        strat, self.limits = build_strategy(strategy)
+        setup = build_strategy(strategy)
+        self.limits = setup.limits
 
         m = self.market
         self.gateway = SimGateway(m.ex)
-        self.mm = MarketMaker(strat, self.limits, self.gateway, clock=lambda: m.loop.now)
+        self.mm = MarketMaker(setup.strategy, self.limits, self.gateway, clock=lambda: m.loop.now, tolerance=setup.tolerance)
         self.owner = m.ex.join(self.mm, m.mm_link, rng_for(seed, "mm_link"), subscribe=True)
         self.gateway.owner = self.owner
 

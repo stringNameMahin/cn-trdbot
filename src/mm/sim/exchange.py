@@ -50,8 +50,9 @@ class Exchange:
     on_market(BookTop, list[Trade]). A member with no handler gets nothing back.
     """
 
-    def __init__(self, loop: EventLoop, maker_fee: int = 0, taker_fee: int = 0) -> None:
+    def __init__(self, loop: EventLoop, maker_fee: int = 0, taker_fee: int = 0, depth_levels: int = 3) -> None:
         self.loop = loop
+        self.depth_levels = depth_levels
         self.engine = MatchingEngine()
         self.book = self.engine.book
         self.accounts = Accounts()
@@ -151,8 +152,8 @@ class Exchange:
         self._publish([])
 
     def _publish(self, trades: list[Trade]) -> None:
-        top = self.book.top(self.loop.now)
-        key = (top.bid, top.bid_qty, top.ask, top.ask_qty)
+        top = self.book.top(self.loop.now, self.depth_levels)
+        key = (top.bid_depth, top.ask_depth)
         if not trades and key == self._last_top:
             return
         self._last_top = key

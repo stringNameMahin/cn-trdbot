@@ -45,6 +45,22 @@ def test_no_quotes_before_any_two_sided_book():
     assert gw.log == []
 
 
+def test_strategy_sees_the_book_without_our_own_orders():
+    mm, gw = maker(FixedSpread(1.0, 2))
+    mm.on_market(BookTop.from_depth(0, ((99, 5), (97, 1)), ((103, 5),)), [])
+    assert [x[2:4] for x in gw.log] == [(Side.BUY, 100), (Side.SELL, 102)]
+    # our 100 bid and 102 ask now show up as the touch, plus someone else's 2 lots at 102
+    seen = mm.without_own(BookTop.from_depth(1, ((100, 2), (99, 5)), ((102, 4), (103, 5))))
+    assert (seen.bid, seen.bid_qty, seen.ask, seen.ask_qty) == (99, 5, 102, 2)
+    assert seen.bid_depth == ((99, 5),)
+
+
+def test_feed_without_depth_is_passed_through():
+    mm, _ = maker(FixedSpread(1.0, 2))
+    top = BookTop(0, 99, 5, 103, 5)
+    assert mm.without_own(top) is top
+
+
 def test_strategy_crash_halts_and_pulls_everything():
     mm, gw = maker(Exploding(after=1))
     mm.on_market(BookTop(0, 99, 5, 103, 5), [])

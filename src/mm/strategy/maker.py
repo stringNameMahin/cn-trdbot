@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from mm.accounting.ledger import Ledger
-from mm.core.types import Ack, BookTop, Fill, Trade
+from mm.core.types import Ack, BookTop, Fill, Side, Trade
 from mm.risk.gate import Limits, RiskGate
 from mm.risk.oms import OrderManager
 from mm.strategy.interface import Gateway, Strategy
@@ -18,12 +18,14 @@ class MarketMaker:
     the books stay right.
     """
 
-    def __init__(self, strategy: Strategy, limits: Limits, gateway: Gateway, clock: Callable[[], int]) -> None:
+    def __init__(
+        self, strategy: Strategy, limits: Limits, gateway: Gateway, clock: Callable[[], int], tolerance: int = 0
+    ) -> None:
         self.strategy = strategy
         self.clock = clock
         self.oms = OrderManager()
         self.gate = RiskGate(limits, self.oms)
-        self.quotes = QuoteManager(self.oms, self.gate, gateway)
+        self.quotes = QuoteManager(self.oms, self.gate, gateway, tolerance=tolerance)
         self.ledger = Ledger()
         self.halted = False
         self.error: str | None = None
@@ -34,7 +36,7 @@ class MarketMaker:
             return
         now = self.clock()
         try:
-            self.strategy.on_book(top, now)
+            self.strategy.on_book(self.without_own(top), now)
             for t in trades:
                 self.strategy.on_trade(t, now)
         except Exception as e:
@@ -57,6 +59,26 @@ class MarketMaker:
             self.halt(f"strategy error: {e!r}")
             return
         self._requote(now)
+
+    def without_own(self, top: BookTop) -> BookTop:
+        """The book as everyone else sees it, minus our open orders.
+
+        Without this the strategy reads its own quote as market liquidity,
+        moves fair value, requotes, and chases itself around a thin book.
+        Pending orders are subtracted too, since market data can show an
+        order before its ack reaches us.
+        """
+        if not top.bid_depth and not top.ask_depth:
+            return top
+        own: dict[tuple[Side, int], int] = {}
+        for o in self.oms.orders.values():
+            key = (o.side, o.price)
+            own[key] = own.get(key, 0) + o.remaining
+        if not own:
+            return top
+        bids = tuple((p, q - own.get((Side.BUY, p), 0)) for p, q in top.bid_depth if q > own.get((Side.BUY, p), 0))
+        asks = tuple((p, q - own.get((Side.SELL, p), 0)) for p, q in top.ask_depth if q > own.get((Side.SELL, p), 0))
+        return BookTop.from_depth(top.ts, bids, asks)
 
     def halt(self, reason: str) -> None:
         if self.halted:

@@ -101,6 +101,21 @@ class BookTop:
     bid_qty: int
     ask: int | None
     ask_qty: int
+    # a few levels of (price, qty) per side, best first; empty if the feed has no depth
+    bid_depth: tuple[tuple[int, int], ...] = ()
+    ask_depth: tuple[tuple[int, int], ...] = ()
+
+    @classmethod
+    def from_depth(cls, ts: int, bids: tuple, asks: tuple) -> BookTop:
+        return cls(
+            ts,
+            bids[0][0] if bids else None,
+            bids[0][1] if bids else 0,
+            asks[0][0] if asks else None,
+            asks[0][1] if asks else 0,
+            bids,
+            asks,
+        )
 
     @property
     def two_sided(self) -> bool:

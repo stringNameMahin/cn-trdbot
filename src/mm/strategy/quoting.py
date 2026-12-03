@@ -28,21 +28,40 @@ def round_quotes(fair: float, bid_off: float, ask_off: float, top: BookTop) -> t
 
 
 class QuoteManager:
-    """Turns the quotes we want into the smallest set of cancels and new orders."""
+    """Turns the quotes we want into the smallest set of cancels and new orders.
 
-    def __init__(self, oms: OrderManager, gate: RiskGate, gateway: Gateway, tif: Tif = Tif.POST) -> None:
+    A resting order is kept if it is at most `tolerance` ticks less
+    aggressive than what we want. It is never kept if it is more
+    aggressive, so the tolerance can only make us safer, not riskier.
+    """
+
+    def __init__(
+        self, oms: OrderManager, gate: RiskGate, gateway: Gateway, tif: Tif = Tif.POST, tolerance: int = 0
+    ) -> None:
+        if tolerance < 0:
+            raise ValueError("tolerance must be >= 0")
         self.oms = oms
         self.gate = gate
         self.gateway = gateway
         self.tif = tif
+        self.tolerance = tolerance
         self.sent = 0
         self.cancelled = 0
+
+    def _close_enough(self, side: Side, have: int, want: int) -> bool:
+        behind = want - have if side is Side.BUY else have - want
+        return 0 <= behind <= self.tolerance
 
     def update(self, intent: QuoteIntent, now_us: int) -> None:
         for side, want in ((Side.BUY, intent.bid), (Side.SELL, intent.ask)):
             keep = None
             for o in self.oms.working(side):
-                if want is not None and keep is None and o.price == want.price:
+                if (
+                    want is not None
+                    and keep is None
+                    and o.remaining <= want.qty
+                    and self._close_enough(side, o.price, want.price)
+                ):
                     keep = o
                 else:
                     self._cancel(o.oid)

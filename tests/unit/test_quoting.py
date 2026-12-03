@@ -84,6 +84,22 @@ def test_price_change_is_cancel_then_new():
     assert gw.log[2:] == [("cancel", 1), ("new", 3, Side.BUY, 98, 2)]
 
 
+def test_tolerance_keeps_less_aggressive_orders_only():
+    oms = OrderManager()
+    gw = FakeGateway()
+    qm = QuoteManager(oms, RiskGate(LIMITS, oms), gw, tolerance=1)
+    qm.update(QuoteIntent(Quote(99, 2), Quote(101, 2), 100.0), 0)
+    # want one tick tighter: resting orders are one tick behind, keep them
+    qm.update(QuoteIntent(Quote(100, 2), Quote(101, 2), 100.5), 1)
+    assert len(gw.log) == 2
+    # want one tick wider: resting bid would be more aggressive than asked, replace it
+    qm.update(QuoteIntent(Quote(98, 2), Quote(101, 2), 99.5), 2)
+    assert gw.log[2:] == [("cancel", 1), ("new", 3, Side.BUY, 98, 2)]
+    # two ticks behind is past the tolerance
+    qm.update(QuoteIntent(Quote(100, 2), Quote(101, 2), 100.5), 3)
+    assert gw.log[4:] == [("cancel", 3), ("new", 4, Side.BUY, 100, 2)]
+
+
 def test_dropping_a_side_cancels_it():
     qm, _, gw = manager()
     qm.update(QuoteIntent(Quote(99, 2), Quote(101, 2), 100.0), 0)
