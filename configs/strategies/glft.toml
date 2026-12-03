@@ -1,0 +1,22 @@
+# GLFT quotes, sigma / A / k estimated online. gamma is the only real knob.
+name = "glft"
+kind = "glft"
+size = 2
+requote_tolerance = 1
+gamma = 0.1
+min_half_spread = 0.5
+
+[estimators]
+vol_tau_s = 60.0
+vol_prior = 1.0
+intensity_window_s = 120.0
+prior_a = 1.0
+prior_k = 1.0
+max_adj = 0.5
+
+[limits]
+max_position = 30
+soft_position = 24
+max_order_qty = 5
+collar = 25
+max_open_orders = 8
