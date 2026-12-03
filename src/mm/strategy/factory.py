@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from mm.config import ConfigError, Section
 from mm.risk.gate import Limits
+from mm.risk.killswitch import KillSwitch
 from mm.strategy.baselines import FixedSpread
 from mm.strategy.estimators import EwmaVol, FillIntensity
 from mm.strategy.glft import Glft
@@ -17,6 +18,7 @@ class MakerSetup:
     strategy: Strategy
     limits: Limits
     tolerance: int
+    killswitch: KillSwitch | None = None
 
 
 def build_limits(s: Section) -> Limits:
@@ -66,4 +68,13 @@ def build_strategy(cfg: dict) -> MakerSetup:
         strategy = build_glft(s, size)
     else:
         raise ConfigError(f"strategy.kind: '{kind}' not handled")
-    return MakerSetup(strategy, limits, tolerance)
+    killswitch = None
+    if s.has("killswitch"):
+        ks = s.sub("killswitch")
+        killswitch = KillSwitch(
+            max_drawdown=ks.num("max_drawdown", 0.001, 1e9),
+            vol_z=ks.num("vol_z", 0.1, 100, default=6.0),
+            pause_s=ks.num("pause_s", 0, 3600, default=3.0),
+            min_move=ks.num("min_move", 0, 1000, default=2.0),
+        )
+    return MakerSetup(strategy, limits, tolerance, killswitch)

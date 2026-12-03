@@ -89,7 +89,14 @@ class Episode:
 
         m = self.market
         self.gateway = SimGateway(m.ex)
-        self.mm = MarketMaker(setup.strategy, self.limits, self.gateway, clock=lambda: m.loop.now, tolerance=setup.tolerance)
+        self.mm = MarketMaker(
+            setup.strategy,
+            self.limits,
+            self.gateway,
+            clock=lambda: m.loop.now,
+            tolerance=setup.tolerance,
+            killswitch=setup.killswitch,
+        )
         self.owner = m.ex.join(self.mm, m.mm_link, rng_for(seed, "mm_link"), subscribe=True)
         self.gateway.owner = self.owner
 

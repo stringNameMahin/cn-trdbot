@@ -11,3 +11,8 @@ soft_position = 24
 max_order_qty = 5
 collar = 25
 max_open_orders = 8
+
+[killswitch]
+max_drawdown = 500.0
+vol_z = 6.0
+pause_s = 3.0

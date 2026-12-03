@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from mm.accounting.ledger import Ledger
-from mm.core.types import Ack, BookTop, Fill, Side, Trade
+from mm.accounting.ledger import Ledger, mid_mark
+from mm.core.types import CASH_SCALE, Ack, BookTop, Fill, Side, Trade
 from mm.risk.gate import Limits, RiskGate
+from mm.risk.killswitch import KillSwitch
 from mm.risk.oms import OrderManager
 from mm.strategy.interface import Gateway, Strategy
 from mm.strategy.quoting import QuoteManager
@@ -19,9 +20,16 @@ class MarketMaker:
     """
 
     def __init__(
-        self, strategy: Strategy, limits: Limits, gateway: Gateway, clock: Callable[[], int], tolerance: int = 0
+        self,
+        strategy: Strategy,
+        limits: Limits,
+        gateway: Gateway,
+        clock: Callable[[], int],
+        tolerance: int = 0,
+        killswitch: KillSwitch | None = None,
     ) -> None:
         self.strategy = strategy
+        self.killswitch = killswitch
         self.clock = clock
         self.oms = OrderManager()
         self.gate = RiskGate(limits, self.oms)
@@ -43,6 +51,13 @@ class MarketMaker:
         except Exception as e:
             self.halt(f"strategy error: {e!r}")
             return
+        if self.killswitch is not None and top.two_sided:
+            ks = self.killswitch
+            if ks.on_equity(self.ledger.equity(mid_mark(top.bid, top.ask)) / CASH_SCALE, now):
+                self.halt(f"kill switch: {ks.reason}")
+                return
+            if ks.on_mid(top.mid, now):
+                self.quotes.cancel_all()
         self._requote(now)
 
     def on_ack(self, ack: Ack) -> None:
@@ -90,6 +105,8 @@ class MarketMaker:
         self.quotes.cancel_all()
 
     def _requote(self, now: int) -> None:
+        if self.killswitch is not None and not self.killswitch.allows(now):
+            return
         try:
             intent = self.strategy.desired_quotes(now, self.oms.position)
         except Exception as e:
