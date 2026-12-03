@@ -1,0 +1,49 @@
+import json
+
+import pytest
+
+from mm.cli import main
+from mm.config import ConfigError
+from mm.sim.runner import Episode, run_episode
+from tests.helpers import CONFIGS, scenario, strategy
+
+
+def test_full_episode_with_every_invariant_checked():
+    ep = Episode(scenario("calm", duration_s=90), strategy("fixed"), 1000, check=True)
+    res = ep.run()
+    assert ep.checker.calls == res.events > 1000
+    assert res.fills > 0 and not res.halted
+    assert res.max_abs_position <= ep.limits.max_position
+    assert len(res.equity) == 90
+
+
+def test_scenario_ranges_are_sampled_per_seed():
+    a = run_episode(scenario("calm", duration_s=5), strategy("fixed"), 1)
+    b = run_episode(scenario("calm", duration_s=5), strategy("fixed"), 2)
+    assert 0.4 <= a.params["sigma"] <= 0.8
+    assert a.params["sigma"] != b.params["sigma"]
+
+
+def test_bad_config_fails_fast():
+    with pytest.raises(ConfigError, match="unknown keys"):
+        sc = scenario("calm")
+        sc["agents"][0]["speed"] = 3
+        run_episode(sc, strategy("fixed"), 1)
+    with pytest.raises(ConfigError, match="soft_position"):
+        st = strategy("fixed")
+        st["limits"]["soft_position"] = 999
+        run_episode(scenario("calm"), st, 1)
+
+
+def test_cli_run_writes_json(tmp_path, capsys):
+    sc = tmp_path / "short.toml"
+    sc.write_text((CONFIGS / "scenarios" / "calm.toml").read_text().replace("duration_s = 300", "duration_s = 20"))
+    out = tmp_path / "res.json"
+    assert main(["run", "--scenario", str(sc), "--seed", "3", "--json", str(out)]) == 0
+    assert json.loads(out.read_text())["seed"] == 3
+    assert "calm" in capsys.readouterr().out
+
+
+def test_cli_reports_config_errors(tmp_path, capsys):
+    assert main(["run", "--scenario", str(tmp_path / "missing.toml")]) == 2
+    assert "config error" in capsys.readouterr().err
