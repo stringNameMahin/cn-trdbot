@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import time
+from collections.abc import Iterable
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict, dataclass, field
 
 import numpy as np
@@ -175,3 +177,26 @@ class Episode:
 
 def run_episode(scenario: dict, strategy: dict, seed: int, check: bool | None = None) -> EpisodeResult:
     return Episode(scenario, strategy, seed, check).run()
+
+
+Job = tuple[dict, dict, int]
+
+
+def _run_job(job: Job) -> EpisodeResult:
+    return run_episode(*job)
+
+
+def run_many(jobs: Iterable[Job], workers: int | None = None) -> list[EpisodeResult]:
+    """Runs (scenario, strategy, seed) jobs across processes. Results come back in job order.
+
+    Every episode seeds itself from its own seed, so the worker count can't change a result.
+    """
+    jobs = list(jobs)
+    workers = min(workers or os.cpu_count() or 1, len(jobs))
+    if workers <= 1:
+        return [_run_job(j) for j in jobs]
+    # we never use BLAS, and a full thread pool per worker can exhaust memory on big machines
+    for var in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ.setdefault(var, "1")
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(_run_job, jobs))

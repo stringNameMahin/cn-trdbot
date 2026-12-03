@@ -1,0 +1,7 @@
+# Same as quick with enough seeds for the paired stats to mean something.
+name = "full"
+split = "test"
+scenarios = ["calm", "volatile", "toxic", "jump", "trend", "drought"]
+strategies = ["fixed", "glft"]
+seed_start = 1000
+seeds = 50

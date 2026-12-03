@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import os
+import platform
+from dataclasses import dataclass
+
+import numpy as np
+
+from mm import __version__
+from mm.analytics.metrics import summarize
+from mm.config import ConfigError, Section, find_config, load_toml
+from mm.sim.runner import EpisodeResult, Job
+
+# Seeds below this are for tuning. Anything we report comes from seeds at or above it.
+TEST_SEEDS_FROM = 1000
+
+
+@dataclass
+class Plan:
+    name: str
+    split: str
+    scenarios: dict[str, dict]
+    strategies: dict[str, dict]
+    seeds: list[int]
+
+    def jobs(self) -> list[Job]:
+        return [
+            (sc, st, seed)
+            for sc in self.scenarios.values()
+            for st in self.strategies.values()
+            for seed in self.seeds
+        ]
+
+
+def load_plan(cfg: dict) -> Plan:
+    s = Section(cfg, "eval")
+    split = s.str("split", ("tune", "test"))
+    start = s.int("seed_start", 0, 10**9)
+    seeds = list(range(start, start + s.int("seeds", 1, 100_000)))
+    if split == "test" and seeds[0] < TEST_SEEDS_FROM:
+        raise ConfigError(f"eval: test seeds start at {TEST_SEEDS_FROM}, got {seeds[0]}")
+    if split == "tune" and seeds[-1] >= TEST_SEEDS_FROM:
+        raise ConfigError(f"eval: tuning seeds must stay below {TEST_SEEDS_FROM}")
+
+    scenarios = {}
+    for name in s.names("scenarios"):
+        cfg_sc = load_toml(find_config("scenarios", name))
+        if s.has("duration_s"):
+            cfg_sc["duration_s"] = s.num("duration_s", 1, 86_400)
+        scenarios[name] = cfg_sc
+    strategies = {name: load_toml(find_config("strategies", name)) for name in s.names("strategies")}
+    return Plan(s.str("name"), split, scenarios, strategies, seeds)
+
+
+def environment() -> dict:
+    return {
+        "mm": __version__,
+        "python": platform.python_version(),
+        "numpy": np.__version__,
+        "platform": platform.platform(),
+        "processor": platform.processor() or platform.machine(),
+        "cpus": os.cpu_count(),
+    }
+
+
+def results_doc(plan: Plan, results: list[EpisodeResult], workers: int, wall_s: float) -> dict:
+    return {
+        "profile": plan.name,
+        "split": plan.split,
+        "seeds": [plan.seeds[0], plan.seeds[-1]],
+        "scenarios": list(plan.scenarios),
+        "strategies": list(plan.strategies),
+        "workers": workers,
+        "wall_s": round(wall_s, 2),
+        "environment": environment(),
+        "summary": summarize(results),
+        "episodes": [r.to_dict() for r in results],
+    }

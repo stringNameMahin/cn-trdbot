@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import tomllib
 import zlib
 from pathlib import Path
@@ -23,6 +24,19 @@ def load_toml(path: str | Path) -> dict:
         raise ConfigError(f"config not found: {path}") from None
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path}: {e}") from None
+
+
+def config_dir() -> Path:
+    env = os.environ.get("MM_CONFIGS")
+    return Path(env) if env else Path(__file__).resolve().parents[2] / "configs"
+
+
+def find_config(kind: str, name: str) -> Path:
+    """A bare name like "calm" means configs/<kind>/calm.toml. A .toml path is used as is."""
+    p = Path(name)
+    if p.suffix == ".toml":
+        return p
+    return config_dir() / kind / f"{name}.toml"
 
 
 def rng_for(seed: int, name: str) -> np.random.Generator:
@@ -102,6 +116,14 @@ class Section:
         if not isinstance(v, bool):
             raise ConfigError(f"{self._where(key)}: expected true/false")
         return v
+
+    def names(self, key: str) -> list[str]:
+        v = self._raw(key, _MISSING)
+        if not isinstance(v, list) or not v or not all(isinstance(x, str) and x for x in v):
+            raise ConfigError(f"{self._where(key)}: expected a non-empty list of names")
+        if len(set(v)) != len(v):
+            raise ConfigError(f"{self._where(key)}: duplicate names")
+        return list(v)
 
     def sub(self, key: str, default: Any = _MISSING) -> Section:
         return Section(self._raw(key, default), self._where(key), self.rng)

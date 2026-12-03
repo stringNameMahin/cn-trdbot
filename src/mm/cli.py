@@ -4,22 +4,12 @@ import argparse
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
-from mm.config import ConfigError, load_toml
-from mm.sim.runner import EpisodeResult, run_episode
-
-
-def config_dir() -> Path:
-    env = os.environ.get("MM_CONFIGS")
-    return Path(env) if env else Path(__file__).resolve().parents[2] / "configs"
-
-
-def find_config(kind: str, name: str) -> Path:
-    p = Path(name)
-    if p.suffix == ".toml":
-        return p
-    return config_dir() / kind / f"{name}.toml"
+from mm.config import ConfigError, find_config, load_toml
+from mm.evaluate import load_plan, results_doc
+from mm.sim.runner import EpisodeResult, run_episode, run_many
 
 
 def print_table(results: list[EpisodeResult]) -> None:
@@ -31,6 +21,30 @@ def print_table(results: list[EpisodeResult]) -> None:
         print(
             f"{r.scenario:<10} {r.strategy:<10} {r.seed:>6} {r.pnl:>10.1f} {r.fills:>6} "
             f"{r.max_abs_position:>7} {r.final_position:>8} {r.events:>8} {r.wall_s:>7.2f}  {r.digest[:12]}{flag}"
+        )
+
+
+def _f(v: float | None, width: int, digits: int = 2) -> str:
+    return f"{'-':>{width}}" if v is None else f"{v:>{width}.{digits}f}"
+
+
+def print_summary(rows: list[dict]) -> None:
+    head = (
+        f"{'scenario':<10} {'strategy':<10} {'n':>3} {'pnl mean':>9} {'pnl std':>8} {'sharpe1m':>8} "
+        f"{'max dd':>7} {'inv std':>7} {'max|q|':>6} {'fills':>6} {'edge':>6} {'mo 1s':>6} {'mo 5s':>6} {'mo 30s':>6} {'halt':>4}"
+    )
+    print(head)
+    print("-" * len(head))
+    last = None
+    for r in rows:
+        if last is not None and r["scenario"] != last:
+            print()
+        last = r["scenario"]
+        print(
+            f"{r['scenario']:<10} {r['strategy']:<10} {r['n']:>3} {r['pnl_mean']:>9.1f} {r['pnl_std']:>8.1f} "
+            f"{_f(r['sharpe_1m'], 8)} {r['max_dd_mean']:>7.1f} {r['inv_std_mean']:>7.2f} {r['max_abs_q']:>6} "
+            f"{r['fills_mean']:>6.1f} {_f(r['edge'], 6)} {_f(r['markout_1s'], 6)} {_f(r['markout_5s'], 6)} "
+            f"{_f(r['markout_30s'], 6)} {r['halted']:>4}"
         )
 
 
@@ -46,12 +60,34 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_demo(args: argparse.Namespace) -> int:
-    scenario = load_toml(find_config("scenarios", "calm"))
-    strategy = load_toml(find_config("strategies", "fixed"))
-    results = [run_episode(scenario, strategy, seed) for seed in range(1000, 1003)]
-    print_table(results)
-    return 0
+def cmd_eval(args: argparse.Namespace) -> int:
+    plan = load_plan(load_toml(find_config("eval", args.profile)))
+    jobs = plan.jobs()
+    workers = min(args.workers or os.cpu_count() or 1, len(jobs))
+    print(
+        f"eval '{plan.name}' ({plan.split} seeds {plan.seeds[0]}-{plan.seeds[-1]}): "
+        f"{len(plan.strategies)} strategies x {len(plan.scenarios)} scenarios x {len(plan.seeds)} seeds "
+        f"= {len(jobs)} episodes on {workers} workers"
+    )
+    t0 = time.perf_counter()
+    results = run_many(jobs, workers)
+    wall = time.perf_counter() - t0
+    doc = results_doc(plan, results, workers, wall)
+
+    print()
+    print_summary(doc["summary"])
+    print()
+    print("pnl in ticks per episode. edge and markouts (mo) in ticks per lot, negative mo = picked off.")
+    print("sharpe1m = mean / std of 1 minute pnl, not annualized.")
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "results.json").write_text(json.dumps(doc, indent=1))
+    crashed = [r for r in results if r.error and not r.error.startswith("kill switch")]
+    for r in crashed:
+        print(f"warning: {r.strategy} on {r.scenario} seed {r.seed} stopped: {r.error}")
+    print(f"\n{len(results)} episodes in {wall:.1f} s. wrote {out / 'results.json'}")
+    return 1 if crashed else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,8 +102,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", help="write the result to this file")
     p.set_defaults(func=cmd_run)
 
-    p = sub.add_parser("demo", help="short demo run")
-    p.set_defaults(func=cmd_demo)
+    for name, profile, text in (("eval", "full", "evaluate strategies over many seeds"), ("demo", "quick", "the quick eval")):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("--profile", default=profile, help="eval profile name or path to a .toml")
+        p.add_argument("--workers", type=int, help="processes to use (default: all cores)")
+        p.add_argument("--out", default="out", help="output folder")
+        p.set_defaults(func=cmd_eval)
 
     args = parser.parse_args(argv)
     try:
