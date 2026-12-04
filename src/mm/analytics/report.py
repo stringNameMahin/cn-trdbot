@@ -142,6 +142,21 @@ def equity_chart(doc: dict, colors: dict[str, str], path: Path) -> Path:
     return _save(fig, path)
 
 
+def frontier_chart(rows: list[dict], labels: dict[str, float], param: str, path: Path) -> Path:
+    """Mean pnl against inventory std, one panel per scenario, one point per parameter value."""
+    scenarios = list(dict.fromkeys(r["scenario"] for r in rows))
+    fig, axes = _grid(len(scenarios), f"Mean pnl vs inventory std as {param} changes (ticks / lots)")
+    for ax, sc in zip(axes, scenarios):
+        _style(ax, sc)
+        pts = sorted((labels[r["strategy"]], r["inv_std_mean"], r["pnl_mean"]) for r in rows if r["scenario"] == sc)
+        xs, ys = [p[1] for p in pts], [p[2] for p in pts]
+        ax.plot(xs, ys, color=SERIES[0], linewidth=2, marker="o", markersize=5, zorder=2)
+        for v, x, y in pts:
+            ax.annotate(f"{v:g}", (x, y), xytext=(4, 4), textcoords="offset points", fontsize=7, color=INK_2)
+        ax.set_xlabel("inventory std (lots)", fontsize=8, color=INK_2)
+    return _save(fig, path)
+
+
 def _summary_table(rows: list[dict]) -> list[str]:
     out = [
         "| scenario | strategy | n | pnl mean | pnl std | sharpe 1m | max dd | inv std | max abs q | fills | edge | mo 1s | mo 5s | mo 30s | halted |",

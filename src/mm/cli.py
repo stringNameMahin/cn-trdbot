@@ -115,6 +115,55 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 1 if crashed else 0
 
 
+def cmd_sweep(args: argparse.Namespace) -> int:
+    from mm.analytics.metrics import summarize
+    from mm.analytics.report import frontier_chart
+    from mm.sweep import sweep_jobs
+
+    plan = load_plan(load_toml(find_config("eval", args.profile)))
+    try:
+        values = [float(x) for x in args.values.split(",") if x.strip()]
+    except ValueError:
+        raise ConfigError(f"sweep: bad --values '{args.values}'") from None
+    if not values:
+        raise ConfigError("sweep: no values given")
+    strategy = load_toml(find_config("strategies", args.strategy))
+    jobs, labels = sweep_jobs(plan, strategy, args.param, values)
+    workers = min(args.workers or os.cpu_count() or 1, len(jobs))
+    print(
+        f"sweep {args.param} in {values} for {args.strategy}, '{plan.name}' seeds "
+        f"{plan.seeds[0]}-{plan.seeds[-1]}: {len(jobs)} episodes on {workers} workers"
+    )
+    t0 = time.perf_counter()
+    rows = summarize(run_many(jobs, workers))
+    wall = time.perf_counter() - t0
+
+    print()
+    head = f"{'scenario':<10} {args.param:>14} {'pnl mean':>9} {'pnl std':>8} {'inv std':>7} {'max dd':>7} {'fills':>6} {'mo 5s':>6}"
+    print(head)
+    print("-" * len(head))
+    last = None
+    for r in rows:
+        if last is not None and r["scenario"] != last:
+            print()
+        last = r["scenario"]
+        print(
+            f"{r['scenario']:<10} {labels[r['strategy']]:>14g} {r['pnl_mean']:>9.1f} {r['pnl_std']:>8.1f} "
+            f"{r['inv_std_mean']:>7.2f} {r['max_dd_mean']:>7.1f} {r['fills_mean']:>6.1f} {_f(r['markout_5s'], 6)}"
+        )
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    doc = {
+        "strategy": args.strategy, "param": args.param, "values": values, "profile": plan.name,
+        "seeds": [plan.seeds[0], plan.seeds[-1]], "wall_s": round(wall, 2), "rows": rows,
+    }
+    name = args.param.replace(".", "_")
+    (out / f"sweep_{name}.json").write_text(json.dumps(doc, indent=1))
+    chart = frontier_chart(rows, labels, args.param, out / f"frontier_{name}.png")
+    print(f"\n{len(jobs)} episodes in {wall:.1f} s. wrote sweep_{name}.json, {chart.name} to {out}")
+    return 0
+
+
 def cmd_bench(args: argparse.Namespace) -> int:
     from mm.bench import run_all
     from mm.evaluate import environment
@@ -165,6 +214,15 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--workers", type=int, help="processes to use (default: all cores)")
         p.add_argument("--out", default="out", help="output folder")
         p.set_defaults(func=cmd_eval)
+
+    p = sub.add_parser("sweep", help="one strategy across values of one parameter, on tuning seeds")
+    p.add_argument("--strategy", default="glft", help="strategy name or path to a .toml")
+    p.add_argument("--param", default="gamma", help="config key, dotted for tables (toxicity.beta)")
+    p.add_argument("--values", default="0.02,0.05,0.1,0.2,0.5,1", help="comma separated")
+    p.add_argument("--profile", default="tune", help="eval profile; must use tuning seeds")
+    p.add_argument("--workers", type=int, help="processes to use (default: all cores)")
+    p.add_argument("--out", default="out", help="output folder")
+    p.set_defaults(func=cmd_sweep)
 
     p = sub.add_parser("bench", help="matching, simulator and decision latency benchmarks")
     p.add_argument("--repeats", type=int, default=5)
