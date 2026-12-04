@@ -3,7 +3,7 @@ name = "fixed"
 kind = "fixed"
 size = 2
 requote_tolerance = 1
-half_spread = 1.5
+half_spread = 4.0       # swept 1-4 on tuning seeds, same rule as gamma; tighter quotes lose overall
 
 [limits]
 max_position = 30
