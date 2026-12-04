@@ -66,6 +66,25 @@ def test_reject_releases_exposure():
     assert o.state is State.REJECTED and oms.exposure[Side.BUY] == 0
 
 
+def test_reject_after_accept_raises_even_with_a_cancel_pending():
+    oms = OrderManager()
+    a = oms.new(Side.BUY, 100, 3, Tif.POST, 0)
+    oms.on_ack(ack(a.oid, AckKind.ACCEPTED))
+    with pytest.raises(OmsError):
+        oms.on_ack(ack(a.oid, AckKind.REJECTED))
+    b = oms.new(Side.BUY, 99, 2, Tif.POST, 0)
+    oms.on_ack(ack(b.oid, AckKind.ACCEPTED))
+    oms.request_cancel(b.oid)
+    with pytest.raises(OmsError, match="after it was accepted"):
+        oms.on_ack(ack(b.oid, AckKind.REJECTED))
+    assert oms.exposure[Side.BUY] == 5
+    # never accepted, so a reject with a cancel pending is fine
+    c = oms.new(Side.BUY, 98, 1, Tif.POST, 0)
+    oms.request_cancel(c.oid)
+    oms.on_ack(ack(c.oid, AckKind.REJECTED))
+    assert c.state is State.REJECTED and oms.exposure[Side.BUY] == 5
+
+
 def test_terminal_orders_take_no_more_messages():
     oms = OrderManager()
     o = oms.new(Side.BUY, 100, 1, Tif.POST, 0)

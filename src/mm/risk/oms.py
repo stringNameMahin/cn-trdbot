@@ -87,6 +87,9 @@ class OrderManager:
             if o.state is State.PENDING_NEW:
                 self._move(o, State.LIVE)
         elif ack.kind is AckKind.REJECTED:
+            if o.acked:
+                # it may still be resting, so dropping its exposure here would be unsafe
+                raise OmsError(f"order {o.oid} rejected after it was accepted")
             self._move(o, State.REJECTED)
         elif ack.kind is AckKind.CANCELLED:
             self._move(o, State.CANCELLED)
