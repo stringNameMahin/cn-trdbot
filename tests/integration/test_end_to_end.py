@@ -19,8 +19,8 @@ def test_full_episode_with_every_invariant_checked():
 
 
 def test_scenario_ranges_are_sampled_per_seed():
-    a = run_episode(scenario("calm", duration_s=5), strategy("fixed"), 1)
-    b = run_episode(scenario("calm", duration_s=5), strategy("fixed"), 2)
+    a = run_episode(scenario("calm", duration_s=5), strategy("fixed"), 1, check=True)
+    b = run_episode(scenario("calm", duration_s=5), strategy("fixed"), 2, check=True)
     assert 0.4 <= a.params["sigma"] <= 0.8
     assert a.params["sigma"] != b.params["sigma"]
 
@@ -48,7 +48,7 @@ def test_cli_run_writes_json(tmp_path, capsys):
     sc = tmp_path / "short.toml"
     sc.write_text((CONFIGS / "scenarios" / "calm.toml").read_text().replace("duration_s = 300", "duration_s = 20"))
     out = tmp_path / "res.json"
-    assert main(["run", "--scenario", str(sc), "--seed", "3", "--json", str(out)]) == 0
+    assert main(["run", "--scenario", str(sc), "--seed", "3", "--check", "--json", str(out)]) == 0
     assert json.loads(out.read_text())["seed"] == 3
     assert "calm" in capsys.readouterr().out
 
@@ -69,9 +69,10 @@ def test_cli_reports_config_errors(tmp_path, capsys):
     assert "config error" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("family", ["jump", "toxic", "volatile", "trend"])
 @pytest.mark.parametrize("name", ["glft", "glft_tox"])
-def test_every_strategy_runs_clean_with_checks_on(name):
-    ep = Episode(scenario("jump", duration_s=60), strategy(name), 1000, check=True)
+def test_every_strategy_runs_clean_with_checks_on(name, family):
+    ep = Episode(scenario(family, duration_s=60), strategy(name), 1000, check=True)
     res = ep.run()
     assert ep.checker.calls == res.events
     assert res.fills > 0
