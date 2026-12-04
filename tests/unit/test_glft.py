@@ -20,6 +20,8 @@ def test_worked_example_by_hand():
     assert glft_offsets(1.0, 2.0, 1.5, 0.1, 0) == pytest.approx((0.753560, 0.753560), abs=1e-6)
     assert glft_offsets(1.0, 2.0, 1.5, 0.1, 2) == pytest.approx((1.186257, 0.320862), abs=1e-6)
     assert glft_offsets(1.0, 2.0, 1.5, 0.1, -3) == pytest.approx((0.104514, 1.402605), abs=1e-6)
+    # sigma=2 doubles c2 and leaves c1 alone: 0.645385 + 0.216349 = 0.861734
+    assert glft_offsets(2.0, 2.0, 1.5, 0.1, 0) == pytest.approx((0.861734, 0.861734), abs=1e-6)
 
 
 @given(sigmas, rates, ks, gammas)
@@ -39,12 +41,14 @@ def test_long_inventory_skews_quotes_down(sigma, a, k, gamma, q):
     assert bid + ask == pytest.approx(flat_bid + flat_ask)
 
 
-@given(rates, ks, gammas, sigmas, sigmas)
-def test_spread_grows_with_vol(a, k, gamma, s1, s2):
-    lo, hi = sorted((s1, s2))
-    w_lo = sum(glft_offsets(lo, a, k, gamma, 0))
-    w_hi = sum(glft_offsets(hi, a, k, gamma, 0))
-    assert w_hi >= w_lo - 1e-12
+@given(rates, ks, gammas, sigmas)
+def test_spread_grows_linearly_with_vol(a, k, gamma, sigma):
+    # the vol part of the spread is c2, and c2 is proportional to sigma
+    w0 = sum(glft_offsets(0.0, a, k, gamma, 0))
+    w1 = sum(glft_offsets(sigma, a, k, gamma, 0))
+    w2 = sum(glft_offsets(2 * sigma, a, k, gamma, 0))
+    assert w1 > w0
+    assert w2 - w0 == pytest.approx(2 * (w1 - w0), rel=1e-6)
 
 
 def test_small_gamma_limit_is_one_over_k():

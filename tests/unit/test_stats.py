@@ -28,6 +28,13 @@ def test_bootstrap_on_a_constant_shift():
     assert mean == lo == hi == 2
 
 
+def test_bootstrap_ci_by_hand():
+    # a resample of all zeros has chance 1/27 = 3.7%, more than the 2.5% tail, so the 95% CI is exactly [0, 2]
+    assert paired_bootstrap([0, 1, 2], [0, 0, 0]) == (1.0, 0.0, 2.0)
+    # at 90% the 5% tail is past it, and the next mean up is 1/3
+    assert paired_bootstrap([0, 1, 2], [0, 0, 0], level=0.9) == pytest.approx((1.0, 1 / 3, 5 / 3))
+
+
 def test_bootstrap_is_reproducible_and_needs_pairs():
     a, b = [1, 4, 2, 8, 5, 7], [2, 1, 3, 1, 4, 2]
     assert paired_bootstrap(a, b) == paired_bootstrap(a, b)

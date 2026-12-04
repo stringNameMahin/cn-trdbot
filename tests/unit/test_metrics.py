@@ -122,9 +122,9 @@ def test_minute_pnl_and_sharpe():
 def fake(sc, st, pnl, volume, mo5, inc):
     return SimpleNamespace(
         scenario=sc, strategy=st, pnl=pnl, minute_pnl=inc, max_drawdown=1.0, inv_std=2.0,
-        max_abs_position=3, fills=4, edge=1.0, volume=volume, halted=False,
+        max_abs_position=3, fills=4, edge=float(volume), volume=volume, halted=False,
         markouts={"1": None, "5": mo5, "30": None}, marked_lots={"1": 0, "5": volume, "30": 0},
-        true_edge=0.5, true_markouts={"1": None, "5": mo5 / 2, "30": None}, true_marked_lots={"1": 0, "5": volume, "30": 0},
+        true_edge=volume / 2, true_markouts={"1": None, "5": mo5 / 2, "30": None}, true_marked_lots={"1": 0, "5": volume, "30": 0},
     )
 
 
@@ -139,7 +139,9 @@ def test_summary_pools_and_weights():
     assert g["pnl_mean"] == 15
     assert g["markout_5s"] == pytest.approx(-2.5)
     assert g["markout_1s"] is None
-    assert g["true_markout_5s"] == pytest.approx(-1.25) and g["true_edge"] == pytest.approx(0.5)
+    assert g["true_markout_5s"] == pytest.approx(-1.25)
+    # lot weighted: (1*1 + 3*3) / 4, not the plain mean of 2
+    assert g["edge"] == pytest.approx(2.5) and g["true_edge"] == pytest.approx(1.25)
     assert g["sharpe_1m"] == pytest.approx(sharpe([1.0, 2.0, 3.0]))
     assert rows[1]["pnl_std"] == 0.0
 
