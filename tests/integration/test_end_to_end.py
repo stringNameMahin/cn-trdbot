@@ -52,6 +52,17 @@ def test_cli_run_writes_json(tmp_path, capsys):
     assert "calm" in capsys.readouterr().out
 
 
+def test_cli_checks_the_output_folder_before_running(tmp_path, capsys):
+    profile = tmp_path / "tiny.toml"
+    profile.write_text('name = "tiny"\nsplit = "test"\nscenarios = ["calm"]\nstrategies = ["fixed"]\nseed_start = 1000\nseeds = 1\nduration_s = 5\n')
+    blocker = tmp_path / "a_file"
+    blocker.write_text("")
+    assert main(["eval", "--profile", str(profile), "--out", str(blocker / "out")]) == 2
+    out = capsys.readouterr()
+    assert "can't write" in out.err
+    assert "episodes" not in out.out
+
+
 def test_cli_reports_config_errors(tmp_path, capsys):
     assert main(["run", "--scenario", str(tmp_path / "missing.toml")]) == 2
     assert "config error" in capsys.readouterr().err

@@ -7,19 +7,21 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never \
     UV_PYTHON=/usr/local/bin/python3.12 \
     PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app/src \
     PATH="/app/.venv/bin:$PATH"
 RUN useradd --create-home --uid 1000 app
 WORKDIR /app
 
-# deps first so code edits don't bust the cache
+# deps first so code edits don't bust the cache. The project itself isn't
+# installed, it runs from src, so the build never fetches anything that
+# isn't pinned with a hash in uv.lock.
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 COPY configs ./configs
-RUN uv sync --frozen --no-dev
 
 FROM base AS test
-RUN uv sync --frozen
+RUN uv sync --frozen --no-install-project
 COPY tests ./tests
 ENV HYPOTHESIS_PROFILE=ci
 RUN chown -R app:app /app

@@ -69,6 +69,19 @@ def print_comparisons(rows: list[dict]) -> None:
         print()
 
 
+def output_dir(path: str) -> Path:
+    """Make the output folder and check it's writable before spending minutes on a run."""
+    out = Path(path)
+    probe = out / ".write_test"
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        probe.write_text("")
+        probe.unlink()
+    except OSError as e:
+        raise ConfigError(f"can't write to {out}: {e.strerror or e}") from None
+    return out
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     scenario = load_toml(find_config("scenarios", args.scenario))
     strategy = load_toml(find_config("strategies", args.strategy))
@@ -83,6 +96,7 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 def cmd_eval(args: argparse.Namespace) -> int:
     plan = load_plan(load_toml(find_config("eval", args.profile)))
+    out = output_dir(args.out)
     jobs = plan.jobs()
     workers = min(args.workers or os.cpu_count() or 1, len(jobs))
     print(
@@ -105,8 +119,6 @@ def cmd_eval(args: argparse.Namespace) -> int:
     if doc["comparisons"]:
         print_comparisons(doc["comparisons"])
 
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(doc, indent=1))
     files = write_report(doc, out)
     crashed = [r for r in results if r.error and not r.error.startswith("kill switch")]
@@ -130,6 +142,7 @@ def cmd_sweep(args: argparse.Namespace) -> int:
         raise ConfigError("sweep: no values given")
     strategy = load_toml(find_config("strategies", args.strategy))
     jobs, labels = sweep_jobs(plan, strategy, args.param, values)
+    out = output_dir(args.out)
     workers = min(args.workers or os.cpu_count() or 1, len(jobs))
     print(
         f"sweep {args.param} in {values} for {args.strategy}, '{plan.name}' seeds "
@@ -152,8 +165,6 @@ def cmd_sweep(args: argparse.Namespace) -> int:
             f"{r['scenario']:<10} {labels[r['strategy']]:>14g} {r['pnl_mean']:>9.1f} {r['pnl_std']:>8.1f} "
             f"{r['inv_std_mean']:>7.2f} {r['max_dd_mean']:>7.1f} {r['fills_mean']:>6.1f} {_f(r['markout_5s'], 6)}"
         )
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
     doc = {
         "strategy": args.strategy, "param": args.param, "values": values, "profile": plan.name,
         "seeds": [plan.seeds[0], plan.seeds[-1]], "wall_s": round(wall, 2), "rows": rows,
@@ -169,6 +180,7 @@ def cmd_bench(args: argparse.Namespace) -> int:
     from mm.bench import run_all
     from mm.evaluate import environment
 
+    out = output_dir(args.out)
     print(f"benchmarking ({args.repeats} repeats after a warmup, single process)...")
     res = run_all(repeats=args.repeats)
     res["environment"] = environment()
@@ -179,8 +191,6 @@ def cmd_bench(args: argparse.Namespace) -> int:
         f"decision   p50 {d['p50']:.1f} us, p95 {d['p95']:.1f} us, p99 {d['p99']:.1f} us, max {d['max']:.1f} us "
         f"over {d['calls']} calls   target p99 < {t['decision_p99_us']} us"
     )
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
     (out / "bench.json").write_text(json.dumps(res, indent=1))
     print(f"wrote {out / 'bench.json'}")
     return 0
