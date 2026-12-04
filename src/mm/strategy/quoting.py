@@ -33,6 +33,7 @@ class QuoteManager:
     A resting order is kept if it is at most `tolerance` ticks less
     aggressive than what we want. It is never kept if it is more
     aggressive, so the tolerance can only make us safer, not riskier.
+    Nothing is kept on a side the soft limit has shut.
     """
 
     def __init__(
@@ -55,9 +56,11 @@ class QuoteManager:
     def update(self, intent: QuoteIntent, now_us: int) -> None:
         for side, want in ((Side.BUY, intent.bid), (Side.SELL, intent.ask)):
             keep = None
+            shut = self.gate.soft_blocked(side)
             for o in self.oms.working(side):
                 if (
                     want is not None
+                    and not shut
                     and keep is None
                     and o.remaining <= want.qty
                     and self._close_enough(side, o.price, want.price)

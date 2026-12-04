@@ -1,10 +1,11 @@
 import math
 
+import pytest
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from mm.core.types import BookTop, Quote, QuoteIntent, Side, Tif
-from mm.risk.gate import Limits, RiskGate
+from mm.risk.gate import Block, Limits, RiskGate
 from mm.risk.oms import OrderManager
 from mm.strategy.quoting import QuoteManager, round_quotes
 
@@ -113,6 +114,17 @@ def test_gate_block_means_no_order():
     assert gw.log == []
     qm.update(QuoteIntent(Quote(99, 2), None, None), 0)
     assert gw.log == []
+
+
+@pytest.mark.parametrize("q, shut", [(LIMITS.soft_position, 1), (-LIMITS.soft_position, 2)])
+def test_soft_limit_pulls_a_resting_order_on_the_side_it_shuts(q, shut):
+    qm, oms, gw = manager()
+    intent = QuoteIntent(Quote(99, 2), Quote(101, 2), 100.0)
+    qm.update(intent, 0)
+    oms.position = q
+    qm.update(intent, 1)
+    assert gw.log[2:] == [("cancel", shut)]
+    assert qm.gate.blocks == {Block.SOFT_LIMIT: 1}
 
 
 def test_cancel_all():

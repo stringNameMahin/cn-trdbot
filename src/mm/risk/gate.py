@@ -70,18 +70,20 @@ class RiskGate:
             return Block.COLLAR
         if self.oms.open_orders() >= lim.max_open_orders:
             return Block.OPEN_ORDERS
+        if self.soft_blocked(side):
+            return Block.SOFT_LIMIT
         q = self.oms.position
         if side is Side.BUY:
-            if q >= lim.soft_position:
-                return Block.SOFT_LIMIT
             if q + self.oms.exposure[Side.BUY] + qty > lim.max_position:
                 return Block.POSITION
-        else:
-            if q <= -lim.soft_position:
-                return Block.SOFT_LIMIT
-            if q - self.oms.exposure[Side.SELL] - qty < -lim.max_position:
-                return Block.POSITION
+        elif q - self.oms.exposure[Side.SELL] - qty < -lim.max_position:
+            return Block.POSITION
         return None
+
+    def soft_blocked(self, side: Side) -> bool:
+        """Past the soft limit only the side that brings us back may quote."""
+        q, soft = self.oms.position, self.limits.soft_position
+        return q >= soft if side is Side.BUY else q <= -soft
 
     def worst_case(self) -> tuple[int, int]:
         q = self.oms.position
