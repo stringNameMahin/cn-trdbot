@@ -1,0 +1,63 @@
+# The jump market plus a latency arbitrageur that hits stale quotes right
+# after each jump. Everything above the sniper matches jump.toml, so the same
+# seed gives the same market with and without it. Held out from tuning.
+name = "sniper"
+duration_s = 300
+start_price = 10000
+
+[fundamental]
+sigma = [0.4, 0.8]
+jump_rate = [0.02, 0.05]
+jump_size = [8.0, 15.0]
+
+[exchange]
+maker_fee = -50
+taker_fee = 250
+
+[mm]
+latency_us = 1000
+md_latency_us = 500
+jitter_us = 300
+
+[[agents]]
+kind = "liquidity"
+count = 6
+rate = [3.0, 5.0]
+latency_us = 2000
+jitter_us = 500
+half_spread = 1.0
+depth = 3.0
+mean_qty = 3.0
+lifetime_s = 5.0
+noise = 0.5
+
+[[agents]]
+kind = "noise"
+count = 3
+rate = [0.6, 1.0]
+latency_us = 5000
+jitter_us = 2000
+mean_qty = 2.0
+slippage = 5
+
+[[agents]]
+kind = "informed"
+count = 2
+rate = [1.0, 2.0]
+latency_us = 800
+jitter_us = 200
+horizon_s = 0.5
+edge = 1.0
+mean_qty = 4.0
+
+[[agents]]
+kind = "sniper"
+count = 1
+rate = 20.0          # shots per second after a jump
+latency_us = 200
+jitter_us = 50
+trigger = 3.0
+reaction_us = 100
+shots = 4
+edge = 1.0
+max_qty = 10

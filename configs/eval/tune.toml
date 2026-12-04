@@ -1,4 +1,4 @@
-# For picking parameters. Never report these numbers. drought is held out.
+# For picking parameters. Never report these numbers. drought and sniper are held out.
 name = "tune"
 split = "tune"
 scenarios = ["calm", "volatile", "toxic", "jump", "trend"]

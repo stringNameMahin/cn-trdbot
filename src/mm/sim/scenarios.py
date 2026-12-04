@@ -9,6 +9,7 @@ from mm.sim.agents.informed import InformedTrader
 from mm.sim.agents.liquidity import LiquidityProvider
 from mm.sim.agents.momentum import MomentumTrader
 from mm.sim.agents.noise import NoiseTrader
+from mm.sim.agents.sniper import Sniper
 from mm.sim.engine import EventLoop
 from mm.sim.exchange import Exchange, Link
 from mm.sim.fundamental import Fundamental
@@ -34,6 +35,16 @@ AGENTS: dict[str, tuple[type[Agent], dict[str, tuple[float, float, bool]]]] = {
             "threshold": (0, 100, False),
             "mean_qty": (1, 100, False),
             "slippage": (0, 1000, True),
+        },
+    ),
+    "sniper": (
+        Sniper,
+        {
+            "trigger": (0.01, 1000, False),
+            "reaction_us": (0, 10 * SEC, True),
+            "shots": (1, 100, True),
+            "edge": (0, 100, False),
+            "max_qty": (1, 1000, True),
         },
     ),
 }
