@@ -1,0 +1,51 @@
+# The calm market plus two spoofers. They flash big fake size at the touch,
+# wait for a maker that reads depth to step up, sell (or buy) into it, and
+# pull the fake order. Everything above the spoofers matches calm.toml, so
+# the same seed gives the same market with and without them. Held out from
+# tuning.
+name = "spoof"
+duration_s = 300
+start_price = 10000
+
+[fundamental]
+sigma = [0.4, 0.8]
+
+[exchange]
+maker_fee = -50
+taker_fee = 250
+
+[mm]
+latency_us = 1000
+md_latency_us = 500
+jitter_us = 300
+
+[[agents]]
+kind = "liquidity"
+count = 6
+rate = [3.0, 5.0]
+latency_us = 2000
+jitter_us = 500
+half_spread = 1.0
+depth = 3.0
+mean_qty = 3.0
+lifetime_s = 5.0
+noise = 0.5
+
+[[agents]]
+kind = "noise"
+count = 3
+rate = [0.6, 1.0]
+latency_us = 5000
+jitter_us = 2000
+mean_qty = 2.0
+slippage = 5
+
+[[agents]]
+kind = "spoofer"
+count = 2
+rate = [0.5, 1.5]      # fake orders per second
+latency_us = 1000
+jitter_us = 300
+size = [20, 40]        # fake size, vs ~3 lots for a real order
+qty = 3                # size of the real trade against whoever stepped up
+hold_us = [3000, 6000] # how long the fake shows before it strikes

@@ -10,6 +10,7 @@ from mm.sim.agents.liquidity import LiquidityProvider
 from mm.sim.agents.momentum import MomentumTrader
 from mm.sim.agents.noise import NoiseTrader
 from mm.sim.agents.sniper import Sniper
+from mm.sim.agents.spoofer import Spoofer
 from mm.sim.engine import EventLoop
 from mm.sim.exchange import Exchange, Link
 from mm.sim.fundamental import Fundamental
@@ -47,6 +48,7 @@ AGENTS: dict[str, tuple[type[Agent], dict[str, tuple[float, float, bool]]]] = {
             "max_qty": (1, 1000, True),
         },
     ),
+    "spoofer": (Spoofer, {"size": (1, 10_000, True), "qty": (1, 1000, True), "hold_us": (0, 10 * SEC, True)}),
 }
 _COMMON = {"kind", "count", "rate", "latency_us", "md_latency_us", "jitter_us"}
 _FUNDAMENTAL = {"sigma", "drift", "jump_rate", "jump_size", "regime_mult", "regime_calm_s", "regime_fast_s"}
