@@ -47,7 +47,10 @@ class Exchange:
     Each member has its own FIFO channels, so jitter can delay a message but
     never reorder messages on the same channel (like a TCP session).
     Handlers get on_ack(Ack), on_fill(Fill) and, if subscribed,
-    on_market(BookTop, list[Trade]). A member with no handler gets nothing back.
+    on_market(BookTop, list[Trade], own). `own` maps (side, price) to the
+    member's own resting qty at publish time, which is what a real member
+    gets from an order-level feed plus its own order ids. A member with no
+    handler gets nothing back.
     Taps see the same things with zero latency, for measurement only.
     """
 
@@ -165,9 +168,17 @@ class Exchange:
         for m in self._subs:
             t = max(now + m.delay(m.link.md_latency_us), m.last_md)
             m.last_md = t
-            self.loop.at(t, m.handler.on_market, top, trades)
+            self.loop.at(t, m.handler.on_market, top, trades, self._own(m))
         for tap in self.taps:
             tap(top, trades)
+
+    def _own(self, m: Member) -> dict[tuple[Side, int], int]:
+        own: dict[tuple[Side, int], int] = {}
+        for oid in m.oid_of.values():
+            o = self.book.orders[oid]
+            key = (o.side, o.price)
+            own[key] = own.get(key, 0) + o.remaining
+        return own
 
     def _inbound(self, m: Member) -> int:
         t = max(self.loop.now + m.delay(m.link.latency_us), m.last_in)

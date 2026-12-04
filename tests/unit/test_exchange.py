@@ -17,7 +17,7 @@ class Recorder:
     def on_fill(self, fill):
         self.fills.append((self.loop.now, fill))
 
-    def on_market(self, top, trades):
+    def on_market(self, top, trades, own=None):
         self.md.append((self.loop.now, top, trades))
 
 

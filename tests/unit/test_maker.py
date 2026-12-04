@@ -55,6 +55,22 @@ def test_strategy_sees_the_book_without_our_own_orders():
     assert seen.bid_depth == ((99, 5),)
 
 
+def test_venue_own_qty_beats_the_oms_guess():
+    mm, gw = maker(FixedSpread(1.0, 2))
+    mm.on_market(BookTop.from_depth(0, ((99, 5),), ((103, 5),)), [])
+    # move the ask: the 102 order is now pending cancel and a new one is in flight
+    mm.on_market(BookTop.from_depth(0, ((99, 5),), ((104, 5),)), [])
+    asks = sorted(o.price for o in mm.oms.orders.values() if o.side is Side.SELL)
+    assert asks == [102, 103]
+    # the venue already dropped our 102, and someone else rests 2 lots there
+    snap = BookTop.from_depth(1, ((100, 2), (99, 5)), ((102, 2), (104, 5)))
+    guess = mm.without_own(snap)
+    exact = mm.without_own(snap, own={(Side.BUY, 100): 2})
+    assert guess.ask == 104  # the OMS guess eats the other trader's 2 lots
+    assert (exact.ask, exact.ask_qty) == (102, 2)
+    assert exact.bid == 99
+
+
 def test_feed_without_depth_is_passed_through():
     mm, _ = maker(FixedSpread(1.0, 2))
     top = BookTop(0, 99, 5, 103, 5)

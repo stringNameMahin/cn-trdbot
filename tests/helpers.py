@@ -11,5 +11,7 @@ def scenario(name: str, **overrides) -> dict:
     return cfg
 
 
-def strategy(name: str) -> dict:
-    return load_toml(CONFIGS / "strategies" / f"{name}.toml")
+def strategy(name: str, **overrides) -> dict:
+    cfg = load_toml(CONFIGS / "strategies" / f"{name}.toml")
+    cfg.update(overrides)
+    return cfg

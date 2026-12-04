@@ -39,7 +39,7 @@ class MarketMaker:
         self.error: str | None = None
         self.decisions = 0
 
-    def on_market(self, top: BookTop, trades: list[Trade]) -> None:
+    def on_market(self, top: BookTop, trades: list[Trade], own: dict[tuple[Side, int], int] | None = None) -> None:
         if self.halted:
             return
         now = self.clock()
@@ -47,7 +47,7 @@ class MarketMaker:
             # the trades happened before this snapshot, so they go first
             for t in trades:
                 self.strategy.on_trade(t, now)
-            self.strategy.on_book(self.without_own(top), now)
+            self.strategy.on_book(self.without_own(top, own), now)
         except Exception as e:
             self.halt(f"strategy error: {e!r}")
             return
@@ -76,20 +76,23 @@ class MarketMaker:
             return
         self._requote(now)
 
-    def without_own(self, top: BookTop) -> BookTop:
+    def without_own(self, top: BookTop, own: dict[tuple[Side, int], int] | None = None) -> BookTop:
         """The book as everyone else sees it, minus our open orders.
 
         Without this the strategy reads its own quote as market liquidity,
         moves fair value, requotes, and chases itself around a thin book.
-        Pending orders are subtracted too, since market data can show an
-        order before its ack reaches us.
+        Best is `own` from the venue: exactly what was ours in this snapshot.
+        If the venue can't tell us, fall back to every order the OMS knows,
+        pending ones included. That guess is wrong while orders are in
+        flight, and it can eat someone else's size at a price we share.
         """
         if not top.bid_depth and not top.ask_depth:
             return top
-        own: dict[tuple[Side, int], int] = {}
-        for o in self.oms.orders.values():
-            key = (o.side, o.price)
-            own[key] = own.get(key, 0) + o.remaining
+        if own is None:
+            own = {}
+            for o in self.oms.orders.values():
+                key = (o.side, o.price)
+                own[key] = own.get(key, 0) + o.remaining
         if not own:
             return top
         bids = tuple((p, q - own.get((Side.BUY, p), 0)) for p, q in top.bid_depth if q > own.get((Side.BUY, p), 0))

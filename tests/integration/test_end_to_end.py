@@ -9,7 +9,7 @@ from tests.helpers import CONFIGS, scenario, strategy
 
 
 def test_full_episode_with_every_invariant_checked():
-    ep = Episode(scenario("calm", duration_s=90), strategy("fixed"), 1000, check=True)
+    ep = Episode(scenario("calm", duration_s=90), strategy("fixed", half_spread=1.5), 1000, check=True)
     res = ep.run()
     assert ep.checker.calls == res.events > 1000
     assert res.fills > 0 and not res.halted
