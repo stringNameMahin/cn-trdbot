@@ -53,11 +53,13 @@ def load_plan(cfg: dict) -> Plan:
         scenarios[name] = cfg_sc
     strategies = {name: load_toml(find_config("strategies", name)) for name in s.names("strategies")}
     pairs = []
-    for pair in s.data.get("compare", []):
+    for pair in s.value("compare", []):
         if not (isinstance(pair, list) and len(pair) == 2 and all(x in strategies for x in pair) and pair[0] != pair[1]):
             raise ConfigError(f"eval.compare: {pair!r} should be two different strategies from the plan")
         pairs.append((pair[0], pair[1]))
-    return Plan(s.str("name"), split, scenarios, strategies, seeds, pairs)
+    plan = Plan(s.str("name"), split, scenarios, strategies, seeds, pairs)
+    s.reject_unknown()
+    return plan
 
 
 def environment() -> dict:

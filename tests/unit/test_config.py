@@ -1,6 +1,12 @@
+import re
+
 import pytest
 
 from mm.config import ConfigError, Section, load_toml, rng_for
+from mm.evaluate import load_plan
+from mm.sim.scenarios import build_market
+from mm.strategy.factory import build_strategy
+from tests.helpers import CONFIGS, scenario, strategy
 
 
 def test_plain_values_and_defaults():
@@ -53,3 +59,67 @@ def test_load_toml_errors(tmp_path):
     bad.write_text("x = = 1")
     with pytest.raises(ConfigError):
         load_toml(bad)
+
+
+def test_unread_keys_are_reported_with_their_path():
+    s = Section({"a": 1, "typo": 2, "t": {"x": 1, "y": 2}, "arr": [{"k": 1}, {"k": 1, "z": 0}], "never": {"q": 1}})
+    s.int("a")
+    s.sub("t").int("x")
+    assert s.sub("t") is s.sub("t")  # reading a table twice still counts both reads
+    for item in s.items("arr"):
+        item.int("k")
+    assert sorted(s.unread()) == ["arr[1].z", "never", "t.y", "typo"]
+    with pytest.raises(ConfigError, match="unknown keys"):
+        s.reject_unknown()
+    s.sub("t").int("y")
+    assert "t.y" not in s.unread()
+
+
+@pytest.mark.parametrize(
+    "name, edit, bad",
+    [
+        ("glft", lambda c: c.update(kilswitch=c.pop("killswitch")), "kilswitch"),
+        ("glft_tox", lambda c: c["toxicity"].update(betta=1.0), "toxicity.betta"),
+        ("glft", lambda c: c.update(estimator=c.pop("estimators")), "estimator"),
+        ("fixed", lambda c: c.update(requote_tolerence=1), "requote_tolerence"),
+        ("fixed", lambda c: c.update(gamma=2.0), "gamma"),
+    ],
+)
+def test_strategy_typos_fail_fast(name, edit, bad):
+    cfg = strategy(name)
+    edit(cfg)
+    with pytest.raises(ConfigError, match=re.escape(f"'strategy.{bad}'")):
+        build_strategy(cfg)
+
+
+@pytest.mark.parametrize(
+    "edit, bad",
+    [
+        (lambda c: c["fundamental"].update(jump_rte=0.1), "fundamental.jump_rte"),
+        (lambda c: c["exchange"].update(taker_fees=10), "exchange.taker_fees"),
+        (lambda c: c["mm"].update(latency=5), "mm.latency"),
+        (lambda c: c.update(agent=c.pop("agents")), "agent"),
+        (lambda c: c["agents"][1].update(trigger=3.0), "agents[1].trigger"),
+    ],
+)
+def test_scenario_typos_fail_fast(edit, bad):
+    cfg = scenario("calm")
+    edit(cfg)
+    with pytest.raises(ConfigError, match=re.escape(f"'scenario.{bad}'")):
+        build_market(cfg, 1)
+
+
+def test_eval_typos_fail_fast():
+    cfg = load_toml(CONFIGS / "eval" / "quick.toml")
+    cfg["compar"] = cfg.pop("compare")
+    with pytest.raises(ConfigError, match=re.escape("'eval.compar'")):
+        load_plan(cfg)
+
+
+def test_every_shipped_config_is_fully_read():
+    for path in sorted((CONFIGS / "scenarios").glob("*.toml")):
+        build_market(load_toml(path), 1)
+    for path in sorted((CONFIGS / "strategies").glob("*.toml")):
+        build_strategy(load_toml(path))
+    for path in sorted((CONFIGS / "eval").glob("*.toml")):
+        load_plan(load_toml(path))

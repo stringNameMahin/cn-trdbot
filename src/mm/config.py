@@ -50,6 +50,10 @@ class Section:
 
     If an rng is given, a value written as [lo, hi] is sampled uniformly,
     which is how scenarios get randomized per seed.
+
+    Every key that gets read is remembered, so once a config is built
+    reject_unknown() can flag the rest. A typo like [kilswitch] would
+    otherwise just switch the kill switch off.
     """
 
     def __init__(self, data: dict, path: str = "", rng: np.random.Generator | None = None):
@@ -58,6 +62,8 @@ class Section:
         self.data = data
         self.path = path
         self.rng = rng
+        self._read: set[str] = set()
+        self._kids: dict[str, Section | list[Section]] = {}
 
     def _where(self, key: str) -> str:
         return f"{self.path}.{key}" if self.path else key
@@ -66,6 +72,7 @@ class Section:
         return key in self.data
 
     def _raw(self, key: str, default: Any) -> Any:
+        self._read.add(key)
         if key in self.data:
             return self.data[key]
         if default is _MISSING:
@@ -125,14 +132,35 @@ class Section:
             raise ConfigError(f"{self._where(key)}: duplicate names")
         return list(v)
 
+    def value(self, key: str, default: Any = _MISSING) -> Any:
+        """The raw value, for shapes the typed getters don't cover."""
+        return self._raw(key, default)
+
     def sub(self, key: str, default: Any = _MISSING) -> Section:
-        return Section(self._raw(key, default), self._where(key), self.rng)
+        if key not in self._kids:
+            self._kids[key] = Section(self._raw(key, default), self._where(key), self.rng)
+        return self._kids[key]
 
     def items(self, key: str) -> list[Section]:
-        v = self._raw(key, [])
-        if not isinstance(v, list):
-            raise ConfigError(f"{self._where(key)}: expected an array of tables")
-        return [Section(x, f"{self._where(key)}[{i}]", self.rng) for i, x in enumerate(v)]
+        if key not in self._kids:
+            v = self._raw(key, [])
+            if not isinstance(v, list):
+                raise ConfigError(f"{self._where(key)}: expected an array of tables")
+            self._kids[key] = [Section(x, f"{self._where(key)}[{i}]", self.rng) for i, x in enumerate(v)]
+        return self._kids[key]
+
+    def unread(self) -> list[str]:
+        """Paths of keys nothing asked for, in this table and every table read below it."""
+        out = [self._where(k) for k in self.data if k not in self._read]
+        for kid in self._kids.values():
+            for s in kid if isinstance(kid, list) else [kid]:
+                out += s.unread()
+        return out
+
+    def reject_unknown(self) -> None:
+        bad = self.unread()
+        if bad:
+            raise ConfigError(f"unknown keys {bad}")
 
 
 def _is_num(x: Any) -> bool:

@@ -20,6 +20,7 @@ class MakerSetup:
     limits: Limits
     tolerance: int
     killswitch: KillSwitch | None = None
+    name: str = ""
 
 
 def build_limits(s: Section) -> Limits:
@@ -73,6 +74,7 @@ def build_toxicity(s: Section) -> Toxicity:
 def build_strategy(cfg: dict) -> MakerSetup:
     s = Section(cfg, "strategy")
     kind = s.str("kind", KINDS)
+    name = s.str("name", default=kind)
     limits = build_limits(s.sub("limits"))
     size = s.int("size", 1, limits.max_order_qty)
     tolerance = s.int("requote_tolerance", 0, 100, default=0)
@@ -93,4 +95,5 @@ def build_strategy(cfg: dict) -> MakerSetup:
             pause_s=ks.num("pause_s", 0, 3600, default=3.0),
             min_move=ks.num("min_move", 0, 1000, default=2.0),
         )
-    return MakerSetup(strategy, limits, tolerance, killswitch)
+    s.reject_unknown()
+    return MakerSetup(strategy, limits, tolerance, killswitch, name)

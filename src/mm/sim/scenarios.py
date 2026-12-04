@@ -50,8 +50,6 @@ AGENTS: dict[str, tuple[type[Agent], dict[str, tuple[float, float, bool]]]] = {
     ),
     "spoofer": (Spoofer, {"size": (1, 10_000, True), "qty": (1, 1000, True), "hold_us": (0, 10 * SEC, True)}),
 }
-_COMMON = {"kind", "count", "rate", "latency_us", "md_latency_us", "jitter_us", "excite", "excite_decay_s"}
-_FUNDAMENTAL = {"sigma", "drift", "jump_rate", "jump_size", "regime_mult", "regime_calm_s", "regime_fast_s"}
 
 
 @dataclass
@@ -82,9 +80,6 @@ def build_market(cfg: dict, seed: int) -> Market:
     params: dict = {}
 
     f = s.sub("fundamental")
-    unknown = set(f.data) - _FUNDAMENTAL
-    if unknown:
-        raise ConfigError(f"{f.path}: unknown keys {sorted(unknown)}")
     fp = {
         "sigma": f.num("sigma", 0, 100),
         "drift": f.num("drift", -100, 100, default=0.0),
@@ -114,9 +109,6 @@ def build_market(cfg: dict, seed: int) -> Market:
     for a in s.items("agents"):
         kind = a.str("kind", tuple(AGENTS))
         cls, spec = AGENTS[kind]
-        unknown = set(a.data) - set(spec) - _COMMON
-        if unknown:
-            raise ConfigError(f"{a.path}: unknown keys {sorted(unknown)}")
         count = a.int("count", 0, 1000, default=1)
         rate = a.num("rate", 1e-6, 10_000)
         link = _link(a)
@@ -139,5 +131,6 @@ def build_market(cfg: dict, seed: int) -> Market:
         if excite:
             params[f"{kind}_excite"] = excite[0]
     params.update({f"n_{k}": v for k, v in seen.items()})
-
-    return Market(name, loop, ex, fv, agents, duration_us, _link(s.sub("mm")), params)
+    mm_link = _link(s.sub("mm"))
+    s.reject_unknown()
+    return Market(name, loop, ex, fv, agents, duration_us, mm_link, params)

@@ -104,9 +104,9 @@ class Episode:
         if check is None:
             check = os.environ.get("MM_CHECK") == "1"
         self.seed = seed
-        self.strategy_name = strategy.get("name", strategy.get("kind", "?"))
         self.market = build_market(scenario, seed)
         setup = build_strategy(strategy)
+        self.strategy_name = setup.name
         self.limits = setup.limits
 
         m = self.market
