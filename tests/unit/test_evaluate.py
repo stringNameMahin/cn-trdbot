@@ -2,6 +2,7 @@ import pytest
 
 from mm.config import ConfigError, find_config, load_toml
 from mm.evaluate import TEST_SEEDS_FROM, load_plan
+from tests.helpers import CONFIGS
 
 
 def plan(**kw):
@@ -50,3 +51,29 @@ def test_compare_pairs_must_name_plan_strategies():
     for bad in ([["glft", "nope"]], [["glft", "glft"]], [["glft"]], ["glft"]):
         with pytest.raises(ConfigError, match="compare"):
             plan(compare=bad)
+
+
+def test_plans_are_keyed_by_the_name_inside_each_config(tmp_path):
+    # results carry the config's own name, so a path entry is labelled by it and compare pairs follow
+    path = str(find_config("strategies", "glft"))
+    p = plan(strategies=["fixed", path], compare=[[path, "fixed"]])
+    assert list(p.strategies) == ["fixed", "glft"]
+    assert p.pairs == [("glft", "fixed")]
+    # two configs under one name would be merged into one row, so that's refused
+    copy = tmp_path / "glft_g05.toml"
+    copy.write_text(open(path).read().replace("gamma = 2.0", "gamma = 0.5"))
+    for entries in (["glft", str(copy)], ["glft", path]):
+        with pytest.raises(ConfigError, match="named 'glft'"):
+            plan(strategies=entries)
+
+
+def test_held_out_families_never_reach_tuning():
+    for name in ("drought", "sniper", "regime", "spoof", "clustered"):
+        with pytest.raises(ConfigError, match="held out"):
+            plan(split="tune", seed_start=0, scenarios=["calm", name])
+    assert plan(scenarios=["calm", "drought"]).scenarios  # fine for testing
+    # every family is either tuned on or marked held out, never neither
+    tune = set(load_toml(find_config("eval", "tune"))["scenarios"])
+    for path in (CONFIGS / "scenarios").glob("*.toml"):
+        cfg = load_toml(path)
+        assert bool(cfg.get("held_out")) == (cfg["name"] not in tune), cfg["name"]

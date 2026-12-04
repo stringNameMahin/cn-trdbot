@@ -2,6 +2,7 @@
 # after each jump. Everything above the sniper matches jump.toml, so the same
 # seed gives the same market with and without it. Held out from tuning.
 name = "sniper"
+held_out = true       # never used for tuning (enforced by the eval loader)
 duration_s = 300
 start_price = 10000
 

@@ -2,6 +2,7 @@
 # faster. The informed traders only find an edge in the fast stretches, so
 # a maker that is slow to notice the switch pays for it. Held out from tuning.
 name = "regime"
+held_out = true       # never used for tuning (enforced by the eval loader)
 duration_s = 300
 start_price = 10000
 

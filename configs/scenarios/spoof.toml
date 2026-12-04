@@ -4,6 +4,7 @@
 # the same seed gives the same market with and without them. Held out from
 # tuning.
 name = "spoof"
+held_out = true       # never used for tuning (enforced by the eval loader)
 duration_s = 300
 start_price = 10000
 

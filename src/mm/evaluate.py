@@ -45,21 +45,39 @@ def load_plan(cfg: dict) -> Plan:
     if split == "tune" and seeds[-1] >= TEST_SEEDS_FROM:
         raise ConfigError(f"eval: tuning seeds must stay below {TEST_SEEDS_FROM}")
 
-    scenarios = {}
-    for name in s.names("scenarios"):
-        cfg_sc = load_toml(find_config("scenarios", name))
+    # results carry each config's own name, so that's what the plan is keyed by too
+    scenarios: dict[str, dict] = {}
+    for entry in s.names("scenarios"):
+        cfg_sc = load_toml(find_config("scenarios", entry))
+        _add(scenarios, "scenarios", entry, cfg_sc.get("name"), cfg_sc)
+        if split == "tune" and cfg_sc.get("held_out"):
+            raise ConfigError(f"eval.scenarios: '{entry}' is held out from tuning")
         if s.has("duration_s"):
             cfg_sc["duration_s"] = s.num("duration_s", 1, 86_400)
-        scenarios[name] = cfg_sc
-    strategies = {name: load_toml(find_config("strategies", name)) for name in s.names("strategies")}
+    strategies: dict[str, dict] = {}
+    alias = {}
+    for entry in s.names("strategies"):
+        cfg_st = load_toml(find_config("strategies", entry))
+        alias[entry] = _add(strategies, "strategies", entry, cfg_st.get("name", cfg_st.get("kind")), cfg_st)
     pairs = []
     for pair in s.value("compare", []):
+        if isinstance(pair, list):
+            pair = [alias.get(x, x) if isinstance(x, str) else x for x in pair]
         if not (isinstance(pair, list) and len(pair) == 2 and all(x in strategies for x in pair) and pair[0] != pair[1]):
             raise ConfigError(f"eval.compare: {pair!r} should be two different strategies from the plan")
         pairs.append((pair[0], pair[1]))
     plan = Plan(s.str("name"), split, scenarios, strategies, seeds, pairs)
     s.reject_unknown()
     return plan
+
+
+def _add(into: dict[str, dict], kind: str, entry: str, label, cfg: dict) -> str:
+    if not isinstance(label, str) or not label:
+        raise ConfigError(f"eval.{kind}: '{entry}' has no name")
+    if label in into:
+        raise ConfigError(f"eval.{kind}: '{entry}' is named '{label}', and another entry already is")
+    into[label] = cfg
+    return label
 
 
 def environment() -> dict:

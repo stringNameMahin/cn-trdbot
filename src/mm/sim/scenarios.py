@@ -76,6 +76,7 @@ def build_market(cfg: dict, seed: int) -> Market:
     """Everything except our market maker. Ranges in the config are sampled from the seed."""
     s = Section(cfg, "scenario", rng_for(seed, "scenario"))
     name = s.str("name")
+    s.bool("held_out", default=False)
     duration_us = int(s.num("duration_s", 1, 86_400) * SEC)
     params: dict = {}
 

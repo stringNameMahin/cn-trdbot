@@ -1,5 +1,6 @@
 # Thin, wide book: only two slow liquidity providers. Held out from tuning.
 name = "drought"
+held_out = true       # never used for tuning (enforced by the eval loader)
 duration_s = 300
 start_price = 10000
 
