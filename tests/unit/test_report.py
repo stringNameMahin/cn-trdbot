@@ -28,6 +28,7 @@ def test_report_has_every_row_and_chart(tmp_path):
         for st in ("fixed", "glft"):
             assert f"| {sc} | {st} | 2 |" in md
     assert "### glft minus fixed" in md
+    assert "## Mid vs true value" in md and "| true_markout_5s |" in md
     assert "x 2 seeds = 8 episodes" in md
     for f in files[1:]:
         assert f"]({f.name})" in md

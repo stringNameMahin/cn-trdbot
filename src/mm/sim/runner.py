@@ -43,6 +43,9 @@ class EpisodeResult:
     edge: float | None
     markouts: dict[str, float | None]
     marked_lots: dict[str, int]
+    true_edge: float | None
+    true_markouts: dict[str, float | None]
+    true_marked_lots: dict[str, int]
     minute_pnl: list[float] = field(repr=False)
     equity: list[float] = field(repr=False)
     positions: list[int] = field(repr=False)
@@ -111,7 +114,7 @@ class Episode:
         )
         self.owner = m.ex.join(self.mm, m.mm_link, rng_for(seed, "mm_link"), subscribe=True)
         self.gateway.owner = self.owner
-        self.tape = FillTape(self.owner, clock=lambda: m.loop.now)
+        self.tape = FillTape(self.owner, clock=lambda: m.loop.now, truth=m.fv.value_at)
         m.ex.taps.append(self.tape.on_market)
         m.ex.match_taps.append(self.tape.on_match)
 
@@ -167,6 +170,9 @@ class Episode:
             edge=self.tape.edge,
             markouts=self.tape.markouts(),
             marked_lots=self.tape.marked_lots(),
+            true_edge=self.tape.true_edge,
+            true_markouts=self.tape.true_markouts(),
+            true_marked_lots=self.tape.true_marked_lots(),
             minute_pnl=per_min,
             equity=self.equity,
             positions=self.positions,

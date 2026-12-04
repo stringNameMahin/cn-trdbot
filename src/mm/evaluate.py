@@ -14,7 +14,7 @@ from mm.sim.runner import EpisodeResult, Job
 
 # Seeds below this are for tuning. Anything we report comes from seeds at or above it.
 TEST_SEEDS_FROM = 1000
-COMPARE_METRICS = ("pnl", "max_drawdown", "inv_std", "markout_5s")
+COMPARE_METRICS = ("pnl", "max_drawdown", "inv_std", "markout_5s", "true_edge", "true_markout_5s")
 
 
 @dataclass

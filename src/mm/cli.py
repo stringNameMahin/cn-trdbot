@@ -32,7 +32,7 @@ def _f(v: float | None, width: int, digits: int = 2) -> str:
 def print_summary(rows: list[dict]) -> None:
     head = (
         f"{'scenario':<10} {'strategy':<10} {'n':>3} {'pnl mean':>9} {'pnl std':>8} {'sharpe1m':>8} "
-        f"{'max dd':>7} {'inv std':>7} {'max|q|':>6} {'fills':>6} {'edge':>6} {'mo 1s':>6} {'mo 5s':>6} {'mo 30s':>6} {'halt':>4}"
+        f"{'max dd':>7} {'inv std':>7} {'max|q|':>6} {'fills':>6} {'edge':>6} {'mo 1s':>6} {'mo 5s':>6} {'mo 30s':>6} {'t edge':>6} {'t mo5':>6} {'halt':>4}"
     )
     print(head)
     print("-" * len(head))
@@ -45,7 +45,7 @@ def print_summary(rows: list[dict]) -> None:
             f"{r['scenario']:<10} {r['strategy']:<10} {r['n']:>3} {r['pnl_mean']:>9.1f} {r['pnl_std']:>8.1f} "
             f"{_f(r['sharpe_1m'], 8)} {r['max_dd_mean']:>7.1f} {r['inv_std_mean']:>7.2f} {r['max_abs_q']:>6} "
             f"{r['fills_mean']:>6.1f} {_f(r['edge'], 6)} {_f(r['markout_1s'], 6)} {_f(r['markout_5s'], 6)} "
-            f"{_f(r['markout_30s'], 6)} {r['halted']:>4}"
+            f"{_f(r['markout_30s'], 6)} {_f(r.get('true_edge'), 6)} {_f(r.get('true_markout_5s'), 6)} {r['halted']:>4}"
         )
 
 
@@ -53,7 +53,7 @@ def print_comparisons(rows: list[dict]) -> None:
     pairs = list(dict.fromkeys((r["a"], r["b"]) for r in rows))
     for a, b in pairs:
         print(f"{a} minus {b}, paired by seed (95% bootstrap CI, exact sign test):")
-        head = f"{'scenario':<10} {'metric':<13} {'n':>3} {'mean diff':>10} {'95% CI':>21} {'a > b':>7} {'p':>7}"
+        head = f"{'scenario':<10} {'metric':<15} {'n':>3} {'mean diff':>10} {'95% CI':>21} {'a > b':>7} {'p':>7}"
         print(head)
         print("-" * len(head))
         for r in rows:
@@ -62,7 +62,7 @@ def print_comparisons(rows: list[dict]) -> None:
             ci = f"[{r['ci_lo']:.2f}, {r['ci_hi']:.2f}]"
             mark = " *" if r["ci_lo"] > 0 or r["ci_hi"] < 0 else ""
             print(
-                f"{r['scenario']:<10} {r['metric']:<13} {r['n']:>3} {r['mean_diff']:>10.2f} {ci:>21} "
+                f"{r['scenario']:<10} {r['metric']:<15} {r['n']:>3} {r['mean_diff']:>10.2f} {ci:>21} "
                 f"{r['a_higher']:>4}/{r['n']:<2} {r['p_sign']:>7.3f}{mark}"
             )
         print("* CI excludes 0")
@@ -99,6 +99,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
     print_summary(doc["summary"])
     print()
     print("pnl in ticks per episode. edge and markouts (mo) in ticks per lot, negative mo = picked off.")
+    print("t edge, t mo5 = the same against the sim's hidden fair value. mid markouts are biased low when we are the touch.")
     print("sharpe1m = mean / std of 1 minute pnl, not annualized.")
     print()
     if doc["comparisons"]:

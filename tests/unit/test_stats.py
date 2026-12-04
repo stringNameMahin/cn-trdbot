@@ -45,7 +45,8 @@ def test_ci_stays_inside_the_data(diffs):
 
 
 def res(sc, strat, seed, pnl, mo5=None):
-    return SimpleNamespace(scenario=sc, strategy=strat, seed=seed, pnl=pnl, markouts={"5": mo5})
+    true5 = None if mo5 is None else mo5 + 1
+    return SimpleNamespace(scenario=sc, strategy=strat, seed=seed, pnl=pnl, markouts={"5": mo5}, true_markouts={"5": true5})
 
 
 def test_compare_pairs_by_seed_and_skips_missing():
@@ -54,7 +55,8 @@ def test_compare_pairs_by_seed_and_skips_missing():
         res("calm", "glft", 2, 7, None), res("calm", "fixed", 2, 8, -1.0),
         res("calm", "glft", 3, 9, -0.5),  # no partner
     ]
-    rows = compare(results, "glft", "fixed", ["pnl", "markout_5s"])
-    pnl, mo = rows
+    rows = compare(results, "glft", "fixed", ["pnl", "markout_5s", "true_markout_5s"])
+    pnl, mo, true_mo = rows
+    assert true_mo["metric"] == "true_markout_5s" and true_mo["n"] == 1
     assert pnl["n"] == 2 and pnl["mean_diff"] == pytest.approx(2.5) and pnl["a_higher"] == 1
     assert mo["n"] == 1 and mo["mean_diff"] == pytest.approx(1.0)

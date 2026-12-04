@@ -72,6 +72,39 @@ def test_tape_ignores_one_sided_books_and_fills_before_any_mid():
     assert tape.markouts()["1"] == pytest.approx(0.0)
 
 
+def test_true_markouts_use_the_hidden_value_not_the_mid():
+    clock = Clock()
+    value = {0: 100.0, SEC: 100.5, 5 * SEC: 99.0}
+    tape = FillTape(owner=1, clock=clock, horizons_s=(1, 5, 30), truth=value.__getitem__)
+    tape.on_market(top(99, 101), [])
+    tape.on_match(Match(99, 2, 10, 11, 1, 2, Side.SELL))
+    # our bid was the touch, so the fill alone drops the mid
+    tape.on_market(top(97, 101), [])
+    tape.finish(5 * SEC)
+    assert tape.markouts()["1"] == pytest.approx(-1.0)
+    assert tape.true_edge == pytest.approx(1.0)
+    assert tape.true_markouts() == {"1": pytest.approx(0.5), "5": pytest.approx(-1.0), "30": None}
+    assert tape.true_marked_lots() == {"1": 2, "5": 2, "30": 0}
+
+
+def test_true_side_counts_fills_before_any_mid():
+    value = {0: 50.0, SEC: 48.0}
+    tape = FillTape(owner=1, clock=Clock(), horizons_s=(1,), truth=value.__getitem__)
+    # we sell 3 lots at 49 as the taker, then the value drops 2 ticks, which is good for a seller
+    tape.on_match(Match(49, 3, 10, 11, maker_owner=2, taker_owner=1, aggressor=Side.SELL))
+    tape.finish(SEC)
+    assert tape.lots == 0 and tape.true_lots == 3
+    assert tape.true_edge == pytest.approx(-1.0) and tape.true_markouts()["1"] == pytest.approx(2.0)
+
+
+def test_no_truth_means_no_true_numbers():
+    tape = FillTape(owner=1, clock=Clock(), horizons_s=(1,))
+    tape.on_market(top(99, 101), [])
+    tape.on_match(Match(99, 1, 10, 11, 1, 2, Side.SELL))
+    tape.finish(SEC)
+    assert tape.true_edge is None and tape.true_markouts() == {"1": None}
+
+
 def test_drawdown_starts_from_zero():
     assert max_drawdown([5, 3, 8, 2, 4]) == 6
     assert max_drawdown([-1, -3, -2]) == 3
@@ -91,6 +124,7 @@ def fake(sc, st, pnl, volume, mo5, inc):
         scenario=sc, strategy=st, pnl=pnl, minute_pnl=inc, max_drawdown=1.0, inv_std=2.0,
         max_abs_position=3, fills=4, edge=1.0, volume=volume, halted=False,
         markouts={"1": None, "5": mo5, "30": None}, marked_lots={"1": 0, "5": volume, "30": 0},
+        true_edge=0.5, true_markouts={"1": None, "5": mo5 / 2, "30": None}, true_marked_lots={"1": 0, "5": volume, "30": 0},
     )
 
 
@@ -105,6 +139,7 @@ def test_summary_pools_and_weights():
     assert g["pnl_mean"] == 15
     assert g["markout_5s"] == pytest.approx(-2.5)
     assert g["markout_1s"] is None
+    assert g["true_markout_5s"] == pytest.approx(-1.25) and g["true_edge"] == pytest.approx(0.5)
     assert g["sharpe_1m"] == pytest.approx(sharpe([1.0, 2.0, 3.0]))
     assert rows[1]["pnl_std"] == 0.0
 
@@ -114,3 +149,4 @@ def test_tape_sees_every_lot_we_trade():
     res = ep.run()
     assert res.volume > 0 and ep.tape.lots == res.volume
     assert all(n <= res.volume for n in res.marked_lots.values())
+    assert ep.tape.true_lots == res.volume and res.true_edge is not None

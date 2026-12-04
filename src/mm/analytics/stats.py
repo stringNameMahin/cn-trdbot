@@ -36,8 +36,9 @@ def sign_test(diffs: Sequence[float]) -> float:
 
 
 def metric_value(r, metric: str) -> float | None:
-    if metric.startswith("markout_"):
-        return r.markouts.get(metric.removeprefix("markout_").removesuffix("s"))
+    for prefix, field in (("true_markout_", "true_markouts"), ("markout_", "markouts")):
+        if metric.startswith(prefix):
+            return getattr(r, field).get(metric.removeprefix(prefix).removesuffix("s"))
     return getattr(r, metric)
 
 
