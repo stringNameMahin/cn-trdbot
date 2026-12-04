@@ -115,6 +115,27 @@ def cmd_eval(args: argparse.Namespace) -> int:
     return 1 if crashed else 0
 
 
+def cmd_bench(args: argparse.Namespace) -> int:
+    from mm.bench import run_all
+    from mm.evaluate import environment
+
+    print(f"benchmarking ({args.repeats} repeats after a warmup, single process)...")
+    res = run_all(repeats=args.repeats)
+    res["environment"] = environment()
+    m, s, d, t = res["matching_ops_s"], res["sim_events_s"], res["decision_us"], res["targets"]
+    print(f"matching   {m['median']:>10,.0f} ops/s     IQR {m['iqr']:>8,.0f}   target >= {t['matching_ops_s']:,}")
+    print(f"simulator  {s['median']:>10,.0f} events/s  IQR {s['iqr']:>8,.0f}   target >= {t['sim_events_s']:,}")
+    print(
+        f"decision   p50 {d['p50']:.1f} us, p95 {d['p95']:.1f} us, p99 {d['p99']:.1f} us, max {d['max']:.1f} us "
+        f"over {d['calls']} calls   target p99 < {t['decision_p99_us']} us"
+    )
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "bench.json").write_text(json.dumps(res, indent=1))
+    print(f"wrote {out / 'bench.json'}")
+    return 0
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     src = Path(args.results)
     try:
@@ -144,6 +165,11 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--workers", type=int, help="processes to use (default: all cores)")
         p.add_argument("--out", default="out", help="output folder")
         p.set_defaults(func=cmd_eval)
+
+    p = sub.add_parser("bench", help="matching, simulator and decision latency benchmarks")
+    p.add_argument("--repeats", type=int, default=5)
+    p.add_argument("--out", default="out", help="output folder")
+    p.set_defaults(func=cmd_bench)
 
     p = sub.add_parser("report", help="rebuild report.md and charts from a results.json")
     p.add_argument("results", nargs="?", default="out/results.json")

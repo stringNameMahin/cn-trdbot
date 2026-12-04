@@ -22,7 +22,8 @@ eval: build
 	docker run --rm -v "$(OUT):/app/out" $(IMAGE) eval
 
 bench: build
-	docker run --rm $(IMAGE) bench
+	mkdir -p $(OUT)
+	docker run --rm -v "$(OUT):/app/out" $(IMAGE) bench
 
 clean:
 	rm -rf $(OUT) .pytest_cache .hypothesis
