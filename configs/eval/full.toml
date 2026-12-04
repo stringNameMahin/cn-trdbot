@@ -1,7 +1,7 @@
 # Same as quick with enough seeds for the paired stats to mean something.
 name = "full"
 split = "test"
-scenarios = ["calm", "volatile", "toxic", "jump", "trend", "drought", "sniper", "regime", "spoof"]
+scenarios = ["calm", "volatile", "toxic", "jump", "trend", "drought", "sniper", "regime", "spoof", "clustered"]
 strategies = ["fixed", "glft", "glft_tox"]
 seed_start = 1000
 seeds = 50

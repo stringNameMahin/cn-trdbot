@@ -50,7 +50,7 @@ AGENTS: dict[str, tuple[type[Agent], dict[str, tuple[float, float, bool]]]] = {
     ),
     "spoofer": (Spoofer, {"size": (1, 10_000, True), "qty": (1, 1000, True), "hold_us": (0, 10 * SEC, True)}),
 }
-_COMMON = {"kind", "count", "rate", "latency_us", "md_latency_us", "jitter_us"}
+_COMMON = {"kind", "count", "rate", "latency_us", "md_latency_us", "jitter_us", "excite", "excite_decay_s"}
 _FUNDAMENTAL = {"sigma", "drift", "jump_rate", "jump_size", "regime_mult", "regime_calm_s", "regime_fast_s"}
 
 
@@ -121,11 +121,23 @@ def build_market(cfg: dict, seed: int) -> Market:
         rate = a.num("rate", 1e-6, 10_000)
         link = _link(a)
         kwargs = {k: (a.int(k, lo, hi) if is_int else a.num(k, lo, hi)) for k, (lo, hi, is_int) in spec.items() if a.has(k)}
+        excite = None
+        if a.has("excite") or a.has("excite_decay_s"):
+            # capped below 1: at 1 the clusters never die out
+            excite = (a.num("excite", 0, 0.95), a.num("excite_decay_s", 0.001, 3600))
         for _ in range(count):
             n = seen.get(kind, 0)
             seen[kind] = n + 1
-            agents.append(cls(ex, fv, rng_for(seed, f"{kind}{n}"), link, rate, **kwargs))
+            try:
+                agent = cls(ex, fv, rng_for(seed, f"{kind}{n}"), link, rate, **kwargs)
+                if excite:
+                    agent.self_excite(*excite)
+            except ValueError as err:
+                raise ConfigError(f"{a.path}: {err}") from None
+            agents.append(agent)
         params[f"{kind}_rate"] = rate
+        if excite:
+            params[f"{kind}_excite"] = excite[0]
     params.update({f"n_{k}": v for k, v in seen.items()})
 
     return Market(name, loop, ex, fv, agents, duration_us, _link(s.sub("mm")), params)

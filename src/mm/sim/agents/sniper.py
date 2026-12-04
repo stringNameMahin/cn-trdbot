@@ -42,6 +42,9 @@ class Sniper(Agent):
         self.max_qty = max_qty
         self.jumps = 0
 
+    def self_excite(self, n: float, decay_s: float) -> None:
+        raise ValueError("the sniper wakes on jumps, it has no arrival process to excite")
+
     def start(self) -> None:
         # a step this big is a jump; diffusion moves well under a tick per step
         steps = np.flatnonzero(np.abs(np.diff(self.fv.path)) >= self.trigger) + 1

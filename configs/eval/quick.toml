@@ -1,7 +1,7 @@
 # The demo run: every strategy on every family, test seeds only.
 name = "quick"
 split = "test"
-scenarios = ["calm", "volatile", "toxic", "jump", "trend", "drought", "sniper", "regime", "spoof"]
+scenarios = ["calm", "volatile", "toxic", "jump", "trend", "drought", "sniper", "regime", "spoof", "clustered"]
 strategies = ["fixed", "glft", "glft_tox"]
 seed_start = 1000
 seeds = 10

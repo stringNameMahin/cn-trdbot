@@ -1,0 +1,54 @@
+# The toxic market with the same average flow, but takers arrive in
+# self-exciting bursts (Hawkes) instead of one at a time. Informed bursts
+# are one-sided, which is what the burst and imbalance signals look for.
+# Held out from tuning.
+name = "clustered"
+duration_s = 300
+start_price = 10000
+
+[fundamental]
+sigma = [0.8, 1.4]
+
+[exchange]
+maker_fee = -50
+taker_fee = 250
+
+[mm]
+latency_us = 1000
+md_latency_us = 500
+jitter_us = 300
+
+[[agents]]
+kind = "liquidity"
+count = 6
+rate = [3.0, 5.0]
+latency_us = 2000
+jitter_us = 500
+half_spread = 1.0
+depth = 3.0
+mean_qty = 3.0
+lifetime_s = 5.0
+noise = 1.0
+
+[[agents]]
+kind = "noise"
+count = 3
+rate = [0.6, 1.0]
+latency_us = 5000
+jitter_us = 2000
+mean_qty = 2.0
+slippage = 5
+excite = [0.5, 0.8]           # share of arrivals set off by earlier ones
+excite_decay_s = [0.5, 2.0]   # how fast a burst dies down
+
+[[agents]]
+kind = "informed"
+count = 3
+rate = [0.4, 1.2]
+latency_us = 1500
+jitter_us = 500
+horizon_s = [3.0, 10.0]
+edge = [0.5, 1.5]
+mean_qty = 3.0
+excite = [0.5, 0.8]
+excite_decay_s = [0.5, 2.0]
