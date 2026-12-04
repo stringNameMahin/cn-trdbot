@@ -39,6 +39,32 @@ def test_diffusion_scale_is_about_right():
 def test_bad_params():
     with pytest.raises(ValueError):
         Fundamental(np.random.default_rng(0), 100.0, SEC, sigma=-1.0)
+    for kw in ({"regime_mult": 0.5}, {"regime_mult": 2.0, "regime_calm_s": 0.0}, {"regime_mult": 2.0, "regime_fast_s": -1.0}):
+        with pytest.raises(ValueError):
+            Fundamental(np.random.default_rng(0), 100.0, SEC, sigma=1.0, **kw)
+
+
+def test_regimes_scale_volatility_only_in_fast_stretches():
+    fv = Fundamental(rng_for(7, "fv"), 1e6, 20_000 * SEC, sigma=1.0, regime_mult=4.0, regime_calm_s=60, regime_fast_s=20)
+    per_second = np.diff(fv.path) / np.sqrt(0.1)
+    fast = fv.fast[1:]
+    assert not fv.fast[0]
+    assert per_second[~fast].std() == pytest.approx(1.0, rel=0.05)
+    assert per_second[fast].std() == pytest.approx(4.0, rel=0.05)
+    assert fv.fast_share(20_000 * SEC) == pytest.approx(20 / 80, abs=0.05)
+
+
+def test_regime_draws_come_after_everything_else():
+    # so turning regimes on can't change the path before the first switch
+    kw = {"sigma": 1.0, "jump_rate": 0.5, "jump_size": 4.0}
+    plain = Fundamental(rng_for(3, "fv"), 1e4, 300 * SEC, **kw)
+    regime = Fundamental(rng_for(3, "fv"), 1e4, 300 * SEC, regime_mult=3.0, regime_calm_s=30, regime_fast_s=10, **kw)
+    first = int(np.argmax(regime.fast))
+    assert first > 1
+    assert np.array_equal(plain.path[:first], regime.path[:first])
+    assert not np.array_equal(plain.path, regime.path)
+    assert plain.jump_count == regime.jump_count
+    assert plain.fast is None and plain.fast_share(300 * SEC) == 0.0
 
 
 def test_background_market_keeps_a_two_sided_book_near_fair_value():

@@ -29,6 +29,14 @@ def test_bad_config_fails_fast():
         sc = scenario("calm")
         sc["agents"][0]["speed"] = 3
         run_episode(sc, strategy("fixed"), 1)
+    with pytest.raises(ConfigError, match="unknown keys"):
+        sc = scenario("regime")
+        sc["fundamental"]["regime_mul"] = 3.0
+        run_episode(sc, strategy("fixed"), 1)
+    with pytest.raises(ConfigError, match="regime_fast_s"):
+        sc = scenario("regime")
+        del sc["fundamental"]["regime_fast_s"]
+        run_episode(sc, strategy("fixed"), 1)
     with pytest.raises(ConfigError, match="soft_position"):
         st = strategy("fixed")
         st["limits"]["soft_position"] = 999

@@ -49,6 +49,7 @@ AGENTS: dict[str, tuple[type[Agent], dict[str, tuple[float, float, bool]]]] = {
     ),
 }
 _COMMON = {"kind", "count", "rate", "latency_us", "md_latency_us", "jitter_us"}
+_FUNDAMENTAL = {"sigma", "drift", "jump_rate", "jump_size", "regime_mult", "regime_calm_s", "regime_fast_s"}
 
 
 @dataclass
@@ -79,15 +80,24 @@ def build_market(cfg: dict, seed: int) -> Market:
     params: dict = {}
 
     f = s.sub("fundamental")
+    unknown = set(f.data) - _FUNDAMENTAL
+    if unknown:
+        raise ConfigError(f"{f.path}: unknown keys {sorted(unknown)}")
     fp = {
         "sigma": f.num("sigma", 0, 100),
         "drift": f.num("drift", -100, 100, default=0.0),
         "jump_rate": f.num("jump_rate", 0, 10, default=0.0),
         "jump_size": f.num("jump_size", 0, 1000, default=0.0),
     }
+    if f.has("regime_mult"):
+        fp["regime_mult"] = f.num("regime_mult", 1, 100)
+        fp["regime_calm_s"] = f.num("regime_calm_s", 0.1, 86_400)
+        fp["regime_fast_s"] = f.num("regime_fast_s", 0.1, 86_400)
     params.update(fp)
     # a little extra path so agents that look ahead never run off the end
     fv = Fundamental(rng_for(seed, "fundamental"), s.num("start_price", 10, 1e7), duration_us + 300 * SEC, **fp)
+    if fv.fast is not None:
+        params["fast_share"] = round(fv.fast_share(duration_us), 4)
 
     e = s.sub("exchange")
     loop = EventLoop()
