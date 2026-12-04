@@ -3,7 +3,7 @@
 **Submission Header:** Problem 3 - Adversarial Market-Making Agent
 **Candidate Name:** Mahin Pramod Dhoke
 **Institution & Roll Identifier:** Vellore Institute of Technology | 23BCE0014
-**GitHub Repository Link:** https://github.com/stringNameMahin/cn-trdbot
+**GitHub Repository Link:** https://github.com/stringNameMahin/yubi-challenge-ps3-mm
 **Target Commit Hash:** 675f530
 
 ## 1. Problem Definition
