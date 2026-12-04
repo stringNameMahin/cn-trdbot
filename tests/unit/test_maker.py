@@ -1,5 +1,6 @@
-from mm.core.types import Ack, AckKind, BookTop, Fill, Side
+from mm.core.types import SEC, Ack, AckKind, BookTop, Fill, Side
 from mm.risk.gate import Limits
+from mm.risk.killswitch import KillSwitch
 from mm.strategy.baselines import FixedSpread
 from mm.strategy.maker import MarketMaker
 from tests.unit.test_quoting import FakeGateway
@@ -94,3 +95,26 @@ def test_strategy_crash_halts_and_pulls_everything():
     mm.on_fill(Fill(0, 1, Side.BUY, 100, 2, True, 0))
     assert mm.oms.position == 2 and mm.ledger.position == 2
     assert len(gw.log) == n
+
+
+def test_vol_breaker_pulls_quotes_and_waits_out_the_pause():
+    now = [0]
+    gw = FakeGateway()
+    ks = KillSwitch(max_drawdown=1e9, warmup=3, min_move=1.0, pause_s=2.0)
+    mm = MarketMaker(FixedSpread(1.0, 2), LIMITS, gw, clock=lambda: now[0], killswitch=ks)
+    calm, jumped = BookTop(0, 99, 5, 103, 5), BookTop(0, 119, 5, 123, 5)
+    for t in range(5):
+        now[0] = t * SEC
+        mm.on_market(calm, [])
+    assert [x[0] for x in gw.log] == ["new", "new"]
+
+    now[0] = 5 * SEC
+    mm.on_market(jumped, [])
+    assert ks.pauses == 1
+    assert gw.log[2:] == [("cancel", 1), ("cancel", 2)]
+    now[0] = 6 * SEC
+    mm.on_market(jumped, [])
+    assert len(gw.log) == 4
+    now[0] = 7 * SEC
+    mm.on_market(jumped, [])
+    assert [x[2:4] for x in gw.log[4:]] == [(Side.BUY, 120), (Side.SELL, 122)]
