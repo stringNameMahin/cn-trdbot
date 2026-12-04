@@ -7,6 +7,7 @@ import sys
 import time
 from pathlib import Path
 
+from mm.analytics.report import write_report
 from mm.config import ConfigError, find_config, load_toml
 from mm.evaluate import load_plan, results_doc
 from mm.sim.runner import EpisodeResult, run_episode, run_many
@@ -106,11 +107,23 @@ def cmd_eval(args: argparse.Namespace) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "results.json").write_text(json.dumps(doc, indent=1))
+    files = write_report(doc, out)
     crashed = [r for r in results if r.error and not r.error.startswith("kill switch")]
     for r in crashed:
         print(f"warning: {r.strategy} on {r.scenario} seed {r.seed} stopped: {r.error}")
-    print(f"\n{len(results)} episodes in {wall:.1f} s. wrote {out / 'results.json'}")
+    print(f"\n{len(results)} episodes in {wall:.1f} s. wrote results.json, " + ", ".join(f.name for f in files) + f" to {out}")
     return 1 if crashed else 0
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    src = Path(args.results)
+    try:
+        doc = json.loads(src.read_text())
+    except FileNotFoundError:
+        raise ConfigError(f"no results at {src}") from None
+    files = write_report(doc, src.parent)
+    print("wrote " + ", ".join(str(f) for f in files))
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -131,6 +144,10 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--workers", type=int, help="processes to use (default: all cores)")
         p.add_argument("--out", default="out", help="output folder")
         p.set_defaults(func=cmd_eval)
+
+    p = sub.add_parser("report", help="rebuild report.md and charts from a results.json")
+    p.add_argument("results", nargs="?", default="out/results.json")
+    p.set_defaults(func=cmd_report)
 
     args = parser.parse_args(argv)
     try:
