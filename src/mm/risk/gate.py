@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections import Counter
 from dataclasses import dataclass
 from enum import Enum
@@ -60,11 +61,12 @@ class RiskGate:
         lim = self.limits
         if self.halted:
             return Block.HALTED
-        if qty <= 0 or qty > lim.max_order_qty:
+        # type() and not isinstance: a bool or a float that happens to be whole is still a bug
+        if type(qty) is not int or qty <= 0 or qty > lim.max_order_qty:
             return Block.SIZE
-        if price <= 0:
+        if type(price) is not int or price <= 0:
             return Block.PRICE
-        if fair is None or abs(price - fair) > lim.collar:
+        if fair is None or not math.isfinite(fair) or abs(price - fair) > lim.collar:
             return Block.COLLAR
         if self.oms.open_orders() >= lim.max_open_orders:
             return Block.OPEN_ORDERS

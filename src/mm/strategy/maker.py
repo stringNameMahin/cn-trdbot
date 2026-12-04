@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from mm.accounting.ledger import Ledger, mid_mark
-from mm.core.types import CASH_SCALE, Ack, BookTop, Fill, Side, Trade
+from mm.core.types import CASH_SCALE, Ack, BookTop, Fill, Quote, QuoteIntent, Side, Trade
 from mm.risk.gate import Limits, RiskGate
 from mm.risk.killswitch import KillSwitch
 from mm.risk.oms import OrderManager
@@ -115,5 +115,13 @@ class MarketMaker:
         except Exception as e:
             self.halt(f"strategy error: {e!r}")
             return
+        if not isinstance(intent, QuoteIntent) or not (_ok(intent.bid) and _ok(intent.ask)):
+            self.halt(f"strategy error: bad quotes {intent!r}")
+            return
         self.decisions += 1
         self.quotes.update(intent, now)
+
+
+def _ok(q: Quote | None) -> bool:
+    # prices and sizes have to be ints; whether they're sane is the gate's call
+    return q is None or (isinstance(q, Quote) and type(q.price) is int and type(q.qty) is int)

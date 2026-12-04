@@ -29,9 +29,9 @@ class MatchingEngine:
 
     def submit(self, order: Order, tif: Tif = Tif.GTC) -> Result:
         res = Result(order.oid)
-        if order.qty <= 0:
+        if type(order.qty) is not int or order.qty <= 0:
             res.reject = Reject.BAD_QTY
-        elif order.price is not None and order.price <= 0:
+        elif order.price is not None and (type(order.price) is not int or order.price <= 0):
             res.reject = Reject.BAD_PRICE
         elif order.price is None and tif is not Tif.IOC:
             res.reject = Reject.BAD_PRICE

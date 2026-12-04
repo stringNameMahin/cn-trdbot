@@ -64,3 +64,14 @@ def test_limits_validation():
         Limits(max_position=5, soft_position=6, max_order_qty=1, collar=1, max_open_orders=1)
     with pytest.raises(ValueError):
         Limits(max_position=5, soft_position=5, max_order_qty=6, collar=1, max_open_orders=1)
+
+
+def test_ints_only_and_a_real_fair_value():
+    g, _ = gate()
+    assert g.check(Side.BUY, float("nan"), 1, 100.0) is Block.PRICE
+    assert g.check(Side.BUY, 99.5, 1, 100.0) is Block.PRICE
+    assert g.check(Side.BUY, 99.0, 1, 100.0) is Block.PRICE
+    assert g.check(Side.BUY, 99, 1.0, 100.0) is Block.SIZE
+    assert g.check(Side.BUY, 99, True, 100.0) is Block.SIZE
+    assert g.check(Side.BUY, 99, 1, float("nan")) is Block.COLLAR
+    assert g.check(Side.BUY, 99, 1, float("inf")) is Block.COLLAR

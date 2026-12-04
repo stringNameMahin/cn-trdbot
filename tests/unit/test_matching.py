@@ -93,3 +93,20 @@ def test_cancel():
     assert order.cancelled == 4 and order.remaining == 0
     assert eng.cancel(1) is None
     check_order(order)
+
+
+def test_prices_and_sizes_must_be_ints():
+    # a NaN limit never compares as through the book, so without this it would sweep every level
+    eng = MatchingEngine()
+    submit(eng, 1, 1, SELL, 101, 2)
+    submit(eng, 2, 1, SELL, 900, 2)
+    for oid, price, qty, why in (
+        (3, float("nan"), 5, Reject.BAD_PRICE),
+        (4, 100.5, 1, Reject.BAD_PRICE),
+        (5, True, 1, Reject.BAD_PRICE),
+        (6, 100, 2.0, Reject.BAD_QTY),
+    ):
+        _, res = submit(eng, oid, 2, BUY, price, qty, Tif.POST)
+        assert res.reject is why and not res.matches and not res.rested
+    assert eng.book.snapshot()[SELL] == [(101, 1, 2), (900, 2, 2)]
+    check_book(eng.book)

@@ -12,7 +12,7 @@ from mm.accounting.ledger import mid_mark
 from mm.analytics.metrics import FillTape, max_drawdown, minute_pnl, sharpe
 from mm.config import rng_for
 from mm.core.invariants import InvariantError, check_book
-from mm.core.types import CASH_SCALE, SEC, Side
+from mm.core.types import CASH_SCALE, SEC, Match, Side
 from mm.risk.gate import Limits
 from mm.sim.exchange import Exchange
 from mm.sim.gateway import SimGateway
@@ -83,6 +83,8 @@ class Checker:
         best = {Side.BUY: None, Side.SELL: None}
         for oid in ex.members[self.owner].oid_of.values():
             o = ex.book.orders[oid]
+            if type(o.price) is not int or type(o.qty) is not int:
+                raise InvariantError(f"our order {o} is off the tick or lot grid")
             if not 0 < o.qty <= lim.max_order_qty or o.price <= 0:
                 raise InvariantError(f"our order {o} is outside limits")
             b = best[o.side]
@@ -90,6 +92,11 @@ class Checker:
                 best[o.side] = o.price
         if best[Side.BUY] is not None and best[Side.SELL] is not None and best[Side.BUY] >= best[Side.SELL]:
             raise InvariantError(f"our own quotes cross: {best}")
+
+    def on_match(self, x: Match) -> None:
+        # every order we send is post-only, so we should only ever be the maker
+        if x.taker_owner == self.owner:
+            raise InvariantError(f"we took liquidity: {x}")
 
 
 class Episode:
@@ -121,6 +128,7 @@ class Episode:
         self.checker = Checker(m.ex, self.mm, self.owner, self.limits) if check else None
         if self.checker:
             m.loop.hooks.append(self.checker)
+            m.ex.match_taps.append(self.checker.on_match)
         self.equity: list[float] = []
         self.positions: list[int] = []
         self._mark: int | None = None
