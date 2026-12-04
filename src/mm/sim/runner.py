@@ -132,17 +132,32 @@ class Episode:
         self.equity: list[float] = []
         self.positions: list[int] = []
         self._mark: int | None = None
+        self._seen: int | None = None
+        m.ex.taps.append(self._watch)
+
+    def _watch(self, top, trades) -> None:
+        if top.two_sided:
+            self._seen = mid_mark(top.bid, top.ask)
 
     def _sample(self) -> None:
+        """One sample every second, so sample i is always at i + 1 seconds.
+
+        Marked at the mid when the book is two-sided, else at the last mark.
+        Before the first one, at the last two-sided mid the venue showed. If
+        there has never been one we can't have quoted, so there's nothing to mark.
+        """
         m = self.market
         book = m.ex.book
         bid, ask = book.best_bid(), book.best_ask()
         if bid is not None and ask is not None:
             self._mark = mid_mark(bid, ask)
+        elif self._mark is None:
+            self._mark = self._seen
         led = m.ex.accounts[self.owner]
-        if self._mark is not None:
-            self.equity.append(led.equity(self._mark) / CASH_SCALE)
-            self.positions.append(led.position)
+        if self._mark is None and led.position:
+            raise InvariantError(f"position {led.position} before the book was ever two-sided")
+        self.equity.append(led.equity(self._mark or 0) / CASH_SCALE)
+        self.positions.append(led.position)
         m.loop.after(SEC, self._sample)
 
     def run(self) -> EpisodeResult:

@@ -4,6 +4,7 @@ import pytest
 
 from mm.cli import main
 from mm.config import ConfigError
+from mm.core.types import SEC
 from mm.sim.runner import Episode, run_episode
 from tests.helpers import CONFIGS, scenario, strategy
 
@@ -75,3 +76,14 @@ def test_every_strategy_runs_clean_with_checks_on(name):
     assert ep.checker.calls == res.events
     assert res.fills > 0
     assert not (res.error or "").startswith("strategy error")
+
+
+def test_equity_is_sampled_every_second_even_before_the_book_fills_in():
+    ep = Episode(scenario("drought", duration_s=120), strategy("glft"), 2)
+    one_sided = []
+    ep.market.loop.at(SEC, lambda: one_sided.append(not ep.market.ex.top().two_sided))
+    res = ep.run()
+    assert one_sided == [True]  # the case this is about: no mid at the first sample
+    assert len(res.equity) == len(res.positions) == 120
+    assert len(res.minute_pnl) == 2
+    assert sum(res.minute_pnl) == pytest.approx(res.pnl)
