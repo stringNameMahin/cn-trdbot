@@ -46,6 +46,8 @@ class EwmaVol:
         self._last: tuple[int, float] | None = None
 
     def update(self, mid: float, now_us: int) -> None:
+        if not math.isfinite(mid):
+            return
         if self._last is None:
             self._last = (now_us, mid)
             return

@@ -40,6 +40,17 @@ def test_vol_ignores_samples_too_close_together_and_clamps():
     assert v.sigma == 0.1
 
 
+def test_vol_skips_a_bad_mid_instead_of_sticking_to_the_prior():
+    v = EwmaVol(prior=1.3, warmup=1)
+    v.update(100.0, 0)
+    v.update(float("nan"), SEC)
+    v.update(float("inf"), 2 * SEC)
+    assert v.n == 0 and v.sigma == 1.3
+    for i in range(3, 40):
+        v.update(100.0 + 2 * (i % 2), i * SEC)
+    assert v.n == 37 and 1.3 < v.sigma < 2.0
+
+
 def synthetic_trades(est, a, k, seconds, seed=1):
     rng = np.random.default_rng(seed)
     fair = 1000.0
@@ -67,6 +78,20 @@ def test_intensity_falls_back_to_prior_when_thin():
     est.on_trade(Trade(0, 1001, 1, Side.BUY), 1000.0, 0)
     assert est.params(SEC) == (0.7, 1.4) and not est.fitted
     assert est.params(SEC) == (0.7, 1.4)
+
+
+def test_intensity_needs_two_depth_buckets_and_clamps_a_flat_fit():
+    est = FillIntensity(prior_a=0.7, prior_k=1.4)
+    assert est.params(SEC) == (0.7, 1.4) and not est.fitted
+    # every order 0.7 deep only reaches the 0.5 bucket, and one point is not a line
+    for i in range(8):
+        est.on_trade(Trade(i, 1000, 1, Side.BUY), 999.3, i)
+    assert est.params(10 * SEC) == (0.7, 1.4) and not est.fitted
+    # every order 10 deep gives the same count at every depth, so k = 0 before the clamp
+    est = FillIntensity()
+    for i in range(8):
+        est.on_trade(Trade(i, 1010, 1, Side.BUY), 1000.0, i)
+    assert est.params(SEC)[1] == 0.1 and est.fitted
 
 
 def test_one_sweep_counts_once_at_its_deepest_price():
