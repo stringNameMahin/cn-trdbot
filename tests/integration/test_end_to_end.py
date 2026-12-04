@@ -47,3 +47,12 @@ def test_cli_run_writes_json(tmp_path, capsys):
 def test_cli_reports_config_errors(tmp_path, capsys):
     assert main(["run", "--scenario", str(tmp_path / "missing.toml")]) == 2
     assert "config error" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["glft", "glft_tox"])
+def test_every_strategy_runs_clean_with_checks_on(name):
+    ep = Episode(scenario("jump", duration_s=60), strategy(name), 1000, check=True)
+    res = ep.run()
+    assert ep.checker.calls == res.events
+    assert res.fills > 0
+    assert not (res.error or "").startswith("strategy error")

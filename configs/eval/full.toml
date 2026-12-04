@@ -2,7 +2,7 @@
 name = "full"
 split = "test"
 scenarios = ["calm", "volatile", "toxic", "jump", "trend", "drought"]
-strategies = ["fixed", "glft"]
+strategies = ["fixed", "glft", "glft_tox"]
 seed_start = 1000
 seeds = 50
-compare = [["glft", "fixed"]]
+compare = [["glft", "fixed"], ["glft_tox", "glft"]]

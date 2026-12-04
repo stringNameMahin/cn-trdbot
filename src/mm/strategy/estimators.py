@@ -163,40 +163,72 @@ class FillIntensity:
 
 
 class TradeImbalance:
-    """(buy volume - sell volume) / total over the last `n` prints. 0 when there's no volume."""
+    """(buy volume - sell volume) / total over the last `n` prints. 0 when there's no volume.
+
+    `z` asks how one-sided that is for random flow: if every print's sign
+    were a coin flip, signed volume would have variance sum(qty^2).
+    Prints from one taker order walking the book are merged first, since
+    they are one decision, not several independent coin flips.
+    """
 
     def __init__(self, n: int = 50) -> None:
         self.prints: deque[int] = deque(maxlen=n)
         self._signed = 0
         self._total = 0
+        self._sq = 0
+        self._key: tuple[int, Side] | None = None
 
     def on_trade(self, trade: Trade) -> None:
+        signed = int(trade.aggressor) * trade.qty
+        key = (trade.ts, trade.aggressor)
+        if key == self._key and self.prints:
+            old = self.prints[-1]
+            self.prints[-1] = old + signed
+            self._signed += signed
+            self._total += trade.qty
+            self._sq += (old + signed) ** 2 - old * old
+            return
+        self._key = key
         if len(self.prints) == self.prints.maxlen:
             old = self.prints[0]
             self._signed -= old
             self._total -= abs(old)
-        signed = int(trade.aggressor) * trade.qty
+            self._sq -= old * old
         self.prints.append(signed)
         self._signed += signed
         self._total += trade.qty
+        self._sq += trade.qty * trade.qty
 
     @property
     def value(self) -> float:
         return self._signed / self._total if self._total else 0.0
+
+    @property
+    def z(self) -> float:
+        return self._signed / math.sqrt(self._sq) if self._sq else 0.0
 
 
 class MarkoutTracker:
     """How much the mid moved against our fills, `horizon_s` after each one.
 
     markout = side * (mid later - mid at fill). Negative means we got picked
-    off. `adverse[side]` is an EWMA of max(0, -markout) for that side's fills.
+    off. `mean[side]` is an EWMA of that side's markouts and `adverse[side]`
+    = max(0, -mean) is the expected loss per lot. Average first, then clip:
+    the negative part of pure noise is positive on average, so clipping
+    first would charge a premium in a perfectly fair market.
+
+    With decay_s set, the means also fade toward 0 over time. Without it a
+    side that got picked off quotes wide, stops getting filled, and never
+    sees the evidence that would bring its premium back down.
     """
 
-    def __init__(self, horizon_s: float = 5.0, alpha: float = 0.1) -> None:
+    def __init__(self, horizon_s: float = 5.0, alpha: float = 0.1, decay_s: float | None = None) -> None:
         self.horizon_us = int(horizon_s * SEC)
         self.alpha = alpha
+        self.decay_s = decay_s
+        self._t: int | None = None
         self.pending: deque[tuple[int, Side, float]] = deque()
-        self.adverse = {Side.BUY: 0.0, Side.SELL: 0.0}
+        self.mean = {Side.BUY: 0.0, Side.SELL: 0.0}
         self.count = {Side.BUY: 0, Side.SELL: 0}
         self.total = 0.0
 
@@ -205,9 +237,18 @@ class MarkoutTracker:
             self.pending.append((now_us + self.horizon_us, side, mid))
 
     def on_mid(self, mid: float, now_us: int) -> None:
+        if self.decay_s and self._t is not None and now_us > self._t:
+            f = math.exp(-(now_us - self._t) / SEC / self.decay_s)
+            for side in self.mean:
+                self.mean[side] *= f
+        self._t = now_us
         while self.pending and self.pending[0][0] <= now_us:
             _, side, m0 = self.pending.popleft()
             mo = int(side) * (mid - m0)
             self.total += mo
             self.count[side] += 1
-            self.adverse[side] += self.alpha * (max(0.0, -mo) - self.adverse[side])
+            self.mean[side] += self.alpha * (mo - self.mean[side])
+
+    @property
+    def adverse(self) -> dict[Side, float]:
+        return {s: max(0.0, -m) for s, m in self.mean.items()}

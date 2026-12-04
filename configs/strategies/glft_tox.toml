@@ -1,0 +1,35 @@
+# GLFT plus the toxicity defense. Same quoting settings as glft.toml so the comparison is fair.
+name = "glft_tox"
+kind = "glft_tox"
+size = 2
+requote_tolerance = 1
+gamma = 0.1
+min_half_spread = 0.5
+
+[estimators]
+vol_tau_s = 60.0
+vol_prior = 1.0
+intensity_window_s = 120.0
+prior_a = 1.0
+prior_k = 1.0
+max_adj = 0.5
+
+[toxicity]
+beta = 1.0            # how much the score widens the spread
+z_on = 2.0            # flow imbalance z-score where the signal starts
+burst_n = 3           # fills on one side ...
+burst_window_s = 2.0  # ... inside this window count as a burst
+cooldown_s = 5.0      # how long a pulled side stays out
+horizon_s = 5.0       # markout horizon for the premium
+
+[limits]
+max_position = 30
+soft_position = 24
+max_order_qty = 5
+collar = 25
+max_open_orders = 8
+
+[killswitch]
+max_drawdown = 500.0
+vol_z = 6.0
+pause_s = 3.0

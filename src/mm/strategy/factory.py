@@ -9,8 +9,9 @@ from mm.strategy.baselines import FixedSpread
 from mm.strategy.estimators import EwmaVol, FillIntensity
 from mm.strategy.glft import Glft
 from mm.strategy.interface import Strategy
+from mm.strategy.toxicity import GlftTox, Toxicity
 
-KINDS = ("fixed", "glft")
+KINDS = ("fixed", "glft", "glft_tox")
 
 
 @dataclass(frozen=True)
@@ -35,7 +36,7 @@ def build_limits(s: Section) -> Limits:
         raise ConfigError(f"{s.path}: {e}") from None
 
 
-def build_glft(s: Section, size: int) -> Glft:
+def build_glft(s: Section, size: int, cls: type[Glft] = Glft, **extra) -> Glft:
     e = s.sub("estimators", default={})
     vol = EwmaVol(
         tau_s=e.num("vol_tau_s", 1, 3600, default=60.0),
@@ -46,13 +47,26 @@ def build_glft(s: Section, size: int) -> Glft:
         prior_a=e.num("prior_a", 0.01, 100, default=1.0),
         prior_k=e.num("prior_k", 0.1, 10, default=1.0),
     )
-    return Glft(
+    return cls(
         gamma=s.num("gamma", 1e-6, 100),
         size=size,
         vol=vol,
         intensity=intensity,
         max_adj=e.num("max_adj", 0, 10, default=0.5),
         min_half_spread=s.num("min_half_spread", 0, 100, default=0.5),
+        **extra,
+    )
+
+
+def build_toxicity(s: Section) -> Toxicity:
+    t = s.sub("toxicity", default={})
+    return Toxicity(
+        beta=t.num("beta", 0, 20, default=1.0),
+        z_on=t.num("z_on", 0.1, 20, default=2.0),
+        burst_n=t.int("burst_n", 1, 100, default=3),
+        burst_window_s=t.num("burst_window_s", 0.01, 600, default=2.0),
+        cooldown_s=t.num("cooldown_s", 0, 3600, default=5.0),
+        horizon_s=t.num("horizon_s", 0.1, 600, default=5.0),
     )
 
 
@@ -66,6 +80,8 @@ def build_strategy(cfg: dict) -> MakerSetup:
         strategy = FixedSpread(s.num("half_spread", 0, 1000), size)
     elif kind == "glft":
         strategy = build_glft(s, size)
+    elif kind == "glft_tox":
+        strategy = build_glft(s, size, GlftTox, toxicity=build_toxicity(s))
     else:
         raise ConfigError(f"strategy.kind: '{kind}' not handled")
     killswitch = None

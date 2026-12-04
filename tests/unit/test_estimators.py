@@ -80,12 +80,26 @@ def test_one_sweep_counts_once_at_its_deepest_price():
 
 def test_imbalance():
     imb = TradeImbalance(n=3)
-    assert imb.value == 0.0
-    for _ in range(3):
-        imb.on_trade(Trade(0, 100, 2, Side.BUY))
+    assert imb.value == 0.0 and imb.z == 0.0
+    for t in range(3):
+        imb.on_trade(Trade(t, 100, 2, Side.BUY))
     assert imb.value == 1.0
-    imb.on_trade(Trade(0, 100, 2, Side.SELL))
+    imb.on_trade(Trade(3, 100, 2, Side.SELL))
     assert imb.value == pytest.approx(1 / 3)
+    # +2 +2 -2: signed 2, sum of squares 12
+    assert imb.z == pytest.approx(2 / 12**0.5)
+
+
+def test_one_taker_order_is_one_print():
+    imb = TradeImbalance(n=2)
+    imb.on_trade(Trade(5, 100, 1, Side.SELL))
+    imb.on_trade(Trade(7, 100, 2, Side.BUY))
+    imb.on_trade(Trade(7, 101, 2, Side.BUY))
+    assert list(imb.prints) == [-1, 4]
+    assert imb.z == pytest.approx(3 / 17**0.5)
+    imb.on_trade(Trade(8, 101, 3, Side.BUY))
+    assert list(imb.prints) == [4, 3]
+    assert imb.value == 1.0 and imb.z == pytest.approx(7 / 5)
 
 
 def test_markouts_measure_getting_picked_off():
@@ -98,3 +112,12 @@ def test_markouts_measure_getting_picked_off():
     assert mo.adverse[Side.BUY] == 1.0
     assert mo.adverse[Side.SELL] == 0.0
     assert mo.total == 0.0
+
+
+def test_fair_noise_carries_no_premium():
+    mo = MarkoutTracker(horizon_s=1.0, alpha=0.05)
+    for i in range(200):
+        mo.on_fill(Side.BUY, 100.0, i * SEC)
+        mo.on_mid(100.0 + (1 if i % 2 else -1), (i + 1) * SEC)
+    # clipping before averaging would leave about 0.5 here
+    assert mo.adverse[Side.BUY] < 0.1

@@ -2,6 +2,7 @@
 name = "tune"
 split = "tune"
 scenarios = ["calm", "volatile", "toxic", "jump", "trend"]
-strategies = ["fixed", "glft"]
+strategies = ["fixed", "glft", "glft_tox"]
 seed_start = 0
 seeds = 30
+compare = [["glft_tox", "glft"]]
