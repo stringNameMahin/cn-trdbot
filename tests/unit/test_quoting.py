@@ -61,6 +61,8 @@ def test_rounding_examples():
     assert round_quotes(100.0, -3.0, 1.0, BookTop(0, None, 0, None, 0)) == (101, 103)
     # post-only clamp against the far touch
     assert round_quotes(105.0, 0.5, 0.5, top) == (101, 106)
+    # skewed down past the 1-tick floor, nothing can be placed
+    assert round_quotes(1.0, 5.0, -5.0, BookTop(0, None, 0, None, 0)) == (None, None)
 
 
 def test_first_update_sends_both_sides():

@@ -24,7 +24,7 @@ def round_quotes(fair: float, bid_off: float, ask_off: float, top: BookTop) -> t
         bid = min(bid, top.ask - 1)
     if top.bid is not None:
         ask = max(ask, top.bid + 1)
-    return (bid if bid > 0 else None), ask
+    return (bid if bid > 0 else None), (ask if ask > 0 else None)
 
 
 class QuoteManager:
